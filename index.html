@@ -103,7 +103,7 @@
     .pill.warn { border-color: rgba(245, 158, 11, 0.5); color: #fcd34d; background: rgba(245, 158, 11, 0.12); }
 
     /* Main Layout */
-    main { max-width: 1360px; margin: 0 auto; padding: 20px; display: grid; gap: 18px; }
+    main { max-width: 1420px; margin: 0 auto; padding: 20px; display: grid; gap: 18px; }
 
     .card {
       background: var(--panel);
@@ -155,13 +155,13 @@
     .slider-group { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
     input[type="range"] { width: 95px; accent-color: var(--accent); cursor: pointer; }
 
-    /* 5-Track Mixer */
+    /* 6-Track Mixer */
     .tracks-grid {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(6, 1fr);
       gap: 12px;
     }
-    @media (max-width: 1180px) { .tracks-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 1280px) { .tracks-grid { grid-template-columns: repeat(3, 1fr); } }
     @media (max-width: 720px) { .tracks-grid { grid-template-columns: repeat(2, 1fr); } }
     @media (max-width: 480px) { .tracks-grid { grid-template-columns: 1fr; } }
 
@@ -271,7 +271,7 @@
           <input class="grow" id="apiEndpointInput" type="text" placeholder="Optional Backend URL (e.g. http://localhost:8000/separate)" />
         </div>
         <p class="note" style="margin-top: 8px;">
-          Tip: Click <strong>Load Demo Stems</strong> to test Vocals, Drums, Bass, Lead Guitar &amp; Other immediately, or connect your Python/Demucs endpoint above.
+          Tip: Click <strong>Load Demo Stems</strong> to test Vocals, Drums, Bass, Lead Guitar, Keyboard &amp; Other immediately, or connect your Python/Demucs endpoint above.
         </p>
       </section>
 
@@ -307,10 +307,10 @@
       </section>
     </div>
 
-    <!-- 5-Track Mixer -->
+    <!-- 6-Track Mixer -->
     <section class="card">
       <div class="card-title">
-        <span>3. 5-Track Studio Mixer</span>
+        <span>3. 6-Track Studio Mixer</span>
         <span class="note">EQ • Pan • Volume • Mute / Solo</span>
       </div>
       <div class="tracks-grid" id="tracksContainer"></div>
@@ -448,8 +448,8 @@
       summary.textContent = `Trial: ${daysLeft} day(s) left • Used ${state.tracksUsed} of ${FREE_TRACK_LIMIT} free tracks`;
     }
 
-    // --- Web Audio 5-Track Mixer ---
-    const STEM_NAMES = ["Vocals", "Drums", "Bass", "Lead Guitar", "Other"];
+    // --- Web Audio 6-Track Mixer ---
+    const STEM_NAMES = ["Vocals", "Drums", "Bass", "Lead Guitar", "Keyboard 🎹", "Other"];
     let audioCtx = null;
     let masterGain = null;
     let analyser = null;
@@ -469,7 +469,7 @@
       midEq: null,
       highEq: null,
       volume: idx === 0 ? 1.0 : 0.85,
-      pan: idx === 3 ? 0.25 : 0, // slight stereo presence for Lead Guitar
+      pan: idx === 3 ? 0.25 : idx === 4 ? -0.25 : 0,
       low: 0,
       mid: 0,
       high: 0,
@@ -595,7 +595,7 @@
       return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
-    // --- Synthesized Demo Stems (Including Lead Guitar) & Local Center-Channel Vocal Cut ---
+    // --- Synthesized Demo Stems (Including Lead Guitar & Keyboard) & Local Vocal Cut ---
     function generateDemoBuffers() {
       initAudio();
       const sr = audioCtx.sampleRate;
@@ -603,7 +603,7 @@
       const bpm = 120;
       const beatSec = 60 / bpm;
 
-      // 0: Vocals (warm synth melody)
+      // 0: Vocals
       const vocBuf = audioCtx.createBuffer(2, length, sr);
       const notes = [261.63, 329.63, 392.0, 329.63, 293.66, 349.23, 440.0, 392.0];
       for (let ch = 0; ch < 2; ch++) {
@@ -613,11 +613,11 @@
           const nIdx = Math.floor(t / (beatSec / 2)) % notes.length;
           const localT = (t % (beatSec / 2)) / (beatSec / 2);
           const env = Math.sin(Math.min(1, localT * 8) * Math.PI * 0.5) * (1 - localT * 0.4);
-          d[i] = Math.sin(2 * Math.PI * notes[nIdx] * t) * 0.2 * env;
+          d[i] = Math.sin(2 * Math.PI * notes[nIdx] * t) * 0.19 * env;
         }
       }
 
-      // 1: Drums (kick + hi-hat)
+      // 1: Drums
       const drmBuf = audioCtx.createBuffer(2, length, sr);
       for (let ch = 0; ch < 2; ch++) {
         const d = drmBuf.getChannelData(ch);
@@ -626,11 +626,11 @@
           const beatPos = (t % beatSec) / beatSec;
           const kickEnv = Math.exp(-beatPos * 12);
           const kickFreq = 55 + kickEnv * 90;
-          const kick = Math.sin(2 * Math.PI * kickFreq * beatPos) * kickEnv * 0.52;
+          const kick = Math.sin(2 * Math.PI * kickFreq * beatPos) * kickEnv * 0.5;
 
           const halfPos = (t % (beatSec * 0.5)) / (beatSec * 0.5);
           const hatEnv = Math.exp(-halfPos * 28);
-          const noise = (Math.random() * 2 - 1) * hatEnv * 0.13;
+          const noise = (Math.random() * 2 - 1) * hatEnv * 0.12;
           d[i] = kick + noise;
         }
       }
@@ -644,11 +644,11 @@
           const t = i / sr;
           const bIdx = Math.floor(t / beatSec) % bassNotes.length;
           const f = bassNotes[bIdx];
-          d[i] = (Math.sin(2 * Math.PI * f * t) * 0.7 + Math.sin(4 * Math.PI * f * t) * 0.25) * 0.34;
+          d[i] = (Math.sin(2 * Math.PI * f * t) * 0.7 + Math.sin(4 * Math.PI * f * t) * 0.25) * 0.32;
         }
       }
 
-      // 3: Lead Guitar (bright plucked lead riff)
+      // 3: Lead Guitar
       const gtrBuf = audioCtx.createBuffer(2, length, sr);
       const leadNotes = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.0, 783.99];
       for (let ch = 0; ch < 2; ch++) {
@@ -660,26 +660,49 @@
           const localT = (t % stepDur) / stepDur;
           const pluckEnv = Math.exp(-localT * 5.5);
           const f = leadNotes[nIdx];
-          // Guitar-like harmonic rich wave
           const wave =
             Math.sin(2 * Math.PI * f * t) * 0.65 +
             Math.sin(4 * Math.PI * f * t) * 0.25 * pluckEnv +
             Math.sin(6 * Math.PI * f * t) * 0.12 * pluckEnv;
-          d[i] = wave * 0.24 * pluckEnv;
+          d[i] = wave * 0.22 * pluckEnv;
         }
       }
 
-      // 4: Other (pad chord)
+      // 4: Keyboard 🎹 (electric piano chords)
+      const keyBuf = audioCtx.createBuffer(2, length, sr);
+      const chords = [
+        [261.63, 329.63, 392.0, 493.88], // Cmaj7
+        [293.66, 349.23, 440.0, 523.25], // Dm7
+        [349.23, 440.0, 523.25, 659.25], // Fmaj7
+        [392.0, 493.88, 587.33, 698.46]  // G7
+      ];
+      for (let ch = 0; ch < 2; ch++) {
+        const d = keyBuf.getChannelData(ch);
+        for (let i = 0; i < length; i++) {
+          const t = i / sr;
+          const chordDur = beatSec * 2;
+          const cIdx = Math.floor(t / chordDur) % chords.length;
+          const localT = (t % chordDur) / chordDur;
+          const epEnv = Math.exp(-localT * 2.4) * Math.min(1, localT * 25);
+          let sum = 0;
+          chords[cIdx].forEach((freq) => {
+            sum += Math.sin(2 * Math.PI * freq * t) + 0.2 * Math.sin(4 * Math.PI * freq * t) * epEnv;
+          });
+          d[i] = (sum / chords[cIdx].length) * 0.2 * epEnv;
+        }
+      }
+
+      // 5: Other (ambient pad)
       const othBuf = audioCtx.createBuffer(2, length, sr);
-      const chord = [196.0, 246.94, 293.66];
+      const padFreqs = [196.0, 246.94, 293.66];
       for (let ch = 0; ch < 2; ch++) {
         const d = othBuf.getChannelData(ch);
         for (let i = 0; i < length; i++) {
           const t = i / sr;
           const panMod = ch === 0 ? 0.8 + 0.2 * Math.sin(t * 2) : 0.8 - 0.2 * Math.sin(t * 2);
           let val = 0;
-          chord.forEach((freq) => { val += Math.sin(2 * Math.PI * freq * t); });
-          d[i] = (val / chord.length) * 0.16 * panMod;
+          padFreqs.forEach((freq) => { val += Math.sin(2 * Math.PI * freq * t); });
+          d[i] = (val / padFreqs.length) * 0.14 * panMod;
         }
       }
 
@@ -687,7 +710,8 @@
       tracks[1].buffer = drmBuf;
       tracks[2].buffer = basBuf;
       tracks[3].buffer = gtrBuf;
-      tracks[4].buffer = othBuf;
+      tracks[4].buffer = keyBuf;
+      tracks[5].buffer = othBuf;
       stopMix();
     }
 
@@ -717,10 +741,11 @@
       const decoded = await audioCtx.decodeAudioData(arrBuf);
 
       tracks[0].buffer = decoded;
-      tracks[4].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(decoded) : decoded;
+      tracks[5].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(decoded) : decoded;
       tracks[1].buffer = null;
       tracks[2].buffer = null;
       tracks[3].buffer = null;
+      tracks[4].buffer = null;
 
       recordTrackUsage();
       stopMix();
@@ -757,12 +782,18 @@
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        // Expects { vocals_url, drums_url, bass_url, guitar_url?, other_url }
         initAudio();
-        const keys = ["vocals_url", "drums_url", "bass_url", "guitar_url", "other_url"];
-        for (let i = 0; i < 5; i++) {
-          if (data[keys[i]]) {
-            const r = await fetch(data[keys[i]]);
+        const keyMap = [
+          data.vocals_url,
+          data.drums_url,
+          data.bass_url,
+          data.guitar_url,
+          data.keyboard_url || data.keys_url,
+          data.other_url
+        ];
+        for (let i = 0; i < 6; i++) {
+          if (keyMap[i]) {
+            const r = await fetch(keyMap[i]);
             const ab = await r.arrayBuffer();
             tracks[i].buffer = await audioCtx.decodeAudioData(ab);
           } else {
@@ -827,7 +858,7 @@
     function audioBufferToWavBlob(buffer) {
       const numChannels = buffer.numberOfChannels;
       const sampleRate = buffer.sampleRate;
-      const format = 1; // PCM
+      const format = 1;
       const bitDepth = 16;
       const samples = buffer.length;
       const blockAlign = numChannels * (bitDepth / 8);
@@ -866,7 +897,7 @@
       return new Blob([view], { type: "audio/wav" });
     }
 
-    // --- Render 5-Track UI ---
+    // --- Render 6-Track UI ---
     function renderTracksUI() {
       const container = document.getElementById("tracksContainer");
       container.innerHTML = "";
@@ -1045,7 +1076,7 @@
       e.target.textContent = `Local Vocal Remover: ${vocalCutEnabled ? "ON" : "OFF"}`;
       e.target.classList.toggle("active", vocalCutEnabled);
       if (tracks[0].buffer) {
-        tracks[4].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(tracks[0].buffer) : tracks[0].buffer;
+        tracks[5].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(tracks[0].buffer) : tracks[0].buffer;
       }
     };
 
