@@ -103,7 +103,7 @@
     .pill.warn { border-color: rgba(245, 158, 11, 0.5); color: #fcd34d; background: rgba(245, 158, 11, 0.12); }
 
     /* Main Layout */
-    main { max-width: 1280px; margin: 0 auto; padding: 20px; display: grid; gap: 18px; }
+    main { max-width: 1360px; margin: 0 auto; padding: 20px; display: grid; gap: 18px; }
 
     .card {
       background: var(--panel);
@@ -155,14 +155,15 @@
     .slider-group { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
     input[type="range"] { width: 95px; accent-color: var(--accent); cursor: pointer; }
 
-    /* 4-Track Mixer */
+    /* 5-Track Mixer */
     .tracks-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 14px;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
     }
-    @media (max-width: 1050px) { .tracks-grid { grid-template-columns: repeat(2, 1fr); } }
-    @media (max-width: 600px) { .tracks-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 1180px) { .tracks-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 720px) { .tracks-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 480px) { .tracks-grid { grid-template-columns: 1fr; } }
 
     .track {
       background: var(--panel-2);
@@ -270,7 +271,7 @@
           <input class="grow" id="apiEndpointInput" type="text" placeholder="Optional Backend URL (e.g. http://localhost:8000/separate)" />
         </div>
         <p class="note" style="margin-top: 8px;">
-          Tip: Click <strong>Load Demo Stems</strong> to test immediately without an external backend, or connect your Python/Demucs endpoint above.
+          Tip: Click <strong>Load Demo Stems</strong> to test Vocals, Drums, Bass, Lead Guitar &amp; Other immediately, or connect your Python/Demucs endpoint above.
         </p>
       </section>
 
@@ -306,10 +307,10 @@
       </section>
     </div>
 
-    <!-- 4-Track Mixer -->
+    <!-- 5-Track Mixer -->
     <section class="card">
       <div class="card-title">
-        <span>3. 4-Track Studio Mixer</span>
+        <span>3. 5-Track Studio Mixer</span>
         <span class="note">EQ • Pan • Volume • Mute / Solo</span>
       </div>
       <div class="tracks-grid" id="tracksContainer"></div>
@@ -373,7 +374,7 @@
       const fresh = {
         trialStart: Date.now(),
         tracksUsed: 0,
-        user: null, // { username, role: 'admin' | 'member' }
+        user: null,
         isPro: false,
         backendUrl: ""
       };
@@ -447,8 +448,8 @@
       summary.textContent = `Trial: ${daysLeft} day(s) left • Used ${state.tracksUsed} of ${FREE_TRACK_LIMIT} free tracks`;
     }
 
-    // --- Web Audio 4-Track Mixer ---
-    const STEM_NAMES = ["Vocals", "Drums", "Bass", "Other"];
+    // --- Web Audio 5-Track Mixer ---
+    const STEM_NAMES = ["Vocals", "Drums", "Bass", "Lead Guitar", "Other"];
     let audioCtx = null;
     let masterGain = null;
     let analyser = null;
@@ -468,7 +469,7 @@
       midEq: null,
       highEq: null,
       volume: idx === 0 ? 1.0 : 0.85,
-      pan: 0,
+      pan: idx === 3 ? 0.25 : 0, // slight stereo presence for Lead Guitar
       low: 0,
       mid: 0,
       high: 0,
@@ -499,7 +500,7 @@
 
         t.midEq = audioCtx.createBiquadFilter();
         t.midEq.type = "peaking";
-        t.midEq.frequency.value = 1000;
+        t.midEq.frequency.value = 1200;
         t.midEq.Q.value = 1.0;
 
         t.highEq = audioCtx.createBiquadFilter();
@@ -594,7 +595,7 @@
       return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
-    // --- Synthesized Demo Stems & Local Center-Channel Vocal Cut ---
+    // --- Synthesized Demo Stems (Including Lead Guitar) & Local Center-Channel Vocal Cut ---
     function generateDemoBuffers() {
       initAudio();
       const sr = audioCtx.sampleRate;
@@ -612,7 +613,7 @@
           const nIdx = Math.floor(t / (beatSec / 2)) % notes.length;
           const localT = (t % (beatSec / 2)) / (beatSec / 2);
           const env = Math.sin(Math.min(1, localT * 8) * Math.PI * 0.5) * (1 - localT * 0.4);
-          d[i] = Math.sin(2 * Math.PI * notes[nIdx] * t) * 0.22 * env;
+          d[i] = Math.sin(2 * Math.PI * notes[nIdx] * t) * 0.2 * env;
         }
       }
 
@@ -625,11 +626,11 @@
           const beatPos = (t % beatSec) / beatSec;
           const kickEnv = Math.exp(-beatPos * 12);
           const kickFreq = 55 + kickEnv * 90;
-          const kick = Math.sin(2 * Math.PI * kickFreq * beatPos) * kickEnv * 0.55;
+          const kick = Math.sin(2 * Math.PI * kickFreq * beatPos) * kickEnv * 0.52;
 
           const halfPos = (t % (beatSec * 0.5)) / (beatSec * 0.5);
           const hatEnv = Math.exp(-halfPos * 28);
-          const noise = (Math.random() * 2 - 1) * hatEnv * 0.14;
+          const noise = (Math.random() * 2 - 1) * hatEnv * 0.13;
           d[i] = kick + noise;
         }
       }
@@ -643,11 +644,32 @@
           const t = i / sr;
           const bIdx = Math.floor(t / beatSec) % bassNotes.length;
           const f = bassNotes[bIdx];
-          d[i] = (Math.sin(2 * Math.PI * f * t) * 0.7 + Math.sin(4 * Math.PI * f * t) * 0.25) * 0.35;
+          d[i] = (Math.sin(2 * Math.PI * f * t) * 0.7 + Math.sin(4 * Math.PI * f * t) * 0.25) * 0.34;
         }
       }
 
-      // 3: Other (pad chord)
+      // 3: Lead Guitar (bright plucked lead riff)
+      const gtrBuf = audioCtx.createBuffer(2, length, sr);
+      const leadNotes = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.0, 783.99];
+      for (let ch = 0; ch < 2; ch++) {
+        const d = gtrBuf.getChannelData(ch);
+        for (let i = 0; i < length; i++) {
+          const t = i / sr;
+          const stepDur = beatSec * 0.5;
+          const nIdx = Math.floor(t / stepDur) % leadNotes.length;
+          const localT = (t % stepDur) / stepDur;
+          const pluckEnv = Math.exp(-localT * 5.5);
+          const f = leadNotes[nIdx];
+          // Guitar-like harmonic rich wave
+          const wave =
+            Math.sin(2 * Math.PI * f * t) * 0.65 +
+            Math.sin(4 * Math.PI * f * t) * 0.25 * pluckEnv +
+            Math.sin(6 * Math.PI * f * t) * 0.12 * pluckEnv;
+          d[i] = wave * 0.24 * pluckEnv;
+        }
+      }
+
+      // 4: Other (pad chord)
       const othBuf = audioCtx.createBuffer(2, length, sr);
       const chord = [196.0, 246.94, 293.66];
       for (let ch = 0; ch < 2; ch++) {
@@ -657,14 +679,15 @@
           const panMod = ch === 0 ? 0.8 + 0.2 * Math.sin(t * 2) : 0.8 - 0.2 * Math.sin(t * 2);
           let val = 0;
           chord.forEach((freq) => { val += Math.sin(2 * Math.PI * freq * t); });
-          d[i] = (val / chord.length) * 0.18 * panMod;
+          d[i] = (val / chord.length) * 0.16 * panMod;
         }
       }
 
       tracks[0].buffer = vocBuf;
       tracks[1].buffer = drmBuf;
       tracks[2].buffer = basBuf;
-      tracks[3].buffer = othBuf;
+      tracks[3].buffer = gtrBuf;
+      tracks[4].buffer = othBuf;
       stopMix();
     }
 
@@ -676,7 +699,6 @@
       const lOut = out.getChannelData(0);
       const rOut = out.getChannelData(1);
       for (let i = 0; i < buf.length; i++) {
-        // Side signal (L - R) attenuates center-panned vocals
         const side = 0.5 * (lIn[i] - rIn[i]);
         lOut[i] = side;
         rOut[i] = -side;
@@ -694,11 +716,11 @@
       const arrBuf = await file.arrayBuffer();
       const decoded = await audioCtx.decodeAudioData(arrBuf);
 
-      // Put original/vocal-cut into Vocals & Other tracks as starter split
       tracks[0].buffer = decoded;
-      tracks[3].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(decoded) : decoded;
+      tracks[4].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(decoded) : decoded;
       tracks[1].buffer = null;
       tracks[2].buffer = null;
+      tracks[3].buffer = null;
 
       recordTrackUsage();
       stopMix();
@@ -735,14 +757,16 @@
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        // Expects { vocals_url, drums_url, bass_url, other_url }
+        // Expects { vocals_url, drums_url, bass_url, guitar_url?, other_url }
         initAudio();
-        const keys = ["vocals_url", "drums_url", "bass_url", "other_url"];
-        for (let i = 0; i < 4; i++) {
+        const keys = ["vocals_url", "drums_url", "bass_url", "guitar_url", "other_url"];
+        for (let i = 0; i < 5; i++) {
           if (data[keys[i]]) {
             const r = await fetch(data[keys[i]]);
             const ab = await r.arrayBuffer();
             tracks[i].buffer = await audioCtx.decodeAudioData(ab);
+          } else {
+            tracks[i].buffer = null;
           }
         }
         recordTrackUsage();
@@ -842,7 +866,7 @@
       return new Blob([view], { type: "audio/wav" });
     }
 
-    // --- Render 4-Track UI ---
+    // --- Render 5-Track UI ---
     function renderTracksUI() {
       const container = document.getElementById("tracksContainer");
       container.innerHTML = "";
@@ -971,7 +995,6 @@
         return;
       }
 
-      // Standard member sign-in
       state.user = { username: u, role: "member" };
       saveState();
       loginModal.classList.remove("open");
@@ -992,7 +1015,6 @@
     document.getElementById("openUpgradeBtn").onclick = () => openUpgradeWithReason("");
     document.getElementById("closeUpgradeBtn").onclick = () => upgradeModal.classList.remove("open");
 
-    // Placeholder for Stripe Checkout / Webhook activation once Stripe account is ready
     document.getElementById("simulateCheckoutBtn").onclick = () => {
       state.isPro = true;
       saveState();
@@ -1023,7 +1045,7 @@
       e.target.textContent = `Local Vocal Remover: ${vocalCutEnabled ? "ON" : "OFF"}`;
       e.target.classList.toggle("active", vocalCutEnabled);
       if (tracks[0].buffer) {
-        tracks[3].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(tracks[0].buffer) : tracks[0].buffer;
+        tracks[4].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(tracks[0].buffer) : tracks[0].buffer;
       }
     };
 
