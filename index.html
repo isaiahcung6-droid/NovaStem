@@ -93,6 +93,34 @@
       border-color: var(--accent);
     }
 
+    .pass-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .pass-wrap input {
+      padding-right: 42px;
+    }
+
+    .eye-btn {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: transparent;
+      border: none;
+      padding: 4px 6px;
+      font-size: 14px;
+      line-height: 1;
+      color: var(--muted);
+    }
+
+    .eye-btn:hover:not(:disabled) {
+      background: transparent;
+      color: var(--text);
+    }
+
     .auth-screen {
       min-height: 100vh;
       display: grid;
@@ -445,7 +473,10 @@
       </div>
 
       <input id="authUser" type="text" placeholder="Username or email" autocomplete="username" />
-      <input id="authPass" type="password" placeholder="Password" autocomplete="current-password" />
+      <div class="pass-wrap">
+        <input id="authPass" type="password" placeholder="Password" autocomplete="current-password" />
+        <button type="button" class="eye-btn" id="togglePassBtn" title="Show/Hide Password">👁</button>
+      </div>
       <div class="msg" id="authMsg"></div>
 
       <button class="primary" id="submitAuthBtn" style="width:100%;">Sign In</button>
@@ -637,6 +668,14 @@
         trialStatus.textContent = `Free Trial: ${dLeft} day(s) left • ${used}/${FREE_TRACK_LIMIT} tracks used`;
       }
     }
+
+    const togglePassBtn = document.getElementById("togglePassBtn");
+    const authPassInput = document.getElementById("authPass");
+    togglePassBtn.onclick = () => {
+      const isHidden = authPassInput.type === "password";
+      authPassInput.type = isHidden ? "text" : "password";
+      togglePassBtn.textContent = isHidden ? "🙈" : "👁";
+    };
 
     let authMode = "login";
 
