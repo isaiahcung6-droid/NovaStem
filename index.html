@@ -13,7 +13,6 @@
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #6366f1;
-      --danger: #ef4444;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -50,13 +49,8 @@
     button.primary:hover { filter: brightness(1.08); }
     button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
     button.ghost { background: transparent; }
-    button.danger {
-      background: rgba(239, 68, 68, 0.14);
-      border-color: rgba(239, 68, 68, 0.45);
-      color: #fca5a5;
-    }
 
-    input[type="text"], input[type="url"], input[type="password"] {
+    input[type="url"] {
       width: 100%;
       background: var(--bg);
       border: 1px solid var(--border);
@@ -88,8 +82,6 @@
     }
     .brand-title { font-size: 17px; font-weight: 700; }
     .brand-sub { font-size: 11px; color: var(--muted); }
-
-    .header-actions { display: flex; align-items: center; gap: 8px; }
 
     main {
       max-width: 1280px;
@@ -130,44 +122,24 @@
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .grow { flex: 1; min-width: 180px; }
 
-    .yt-preview {
+    .yt-box {
       display: none;
-      align-items: center;
-      gap: 12px;
-      background: var(--card-2);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 10px;
-    }
-    .yt-preview.open { display: flex; }
-    .yt-preview img {
-      width: 96px;
-      height: 54px;
-      object-fit: cover;
-      border-radius: 6px;
-      background: var(--bg);
-      flex-shrink: 0;
-    }
-    .yt-meta { display: grid; gap: 2px; min-width: 0; }
-    .yt-title {
-      font-size: 13px;
-      font-weight: 600;
-      white-space: nowrap;
       overflow: hidden;
-      text-overflow: ellipsis;
+      background: var(--bg);
     }
-
-    .advanced-box {
-      display: none;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
-      gap: 10px;
+    .yt-box.open { display: block; }
+    .yt-box iframe {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border: 0;
+      display: block;
     }
-    .advanced-box.open { display: grid; }
 
     canvas {
       width: 100%;
-      height: 96px;
+      height: 92px;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -271,7 +243,7 @@
     }
     .modal-box h3 { font-size: 17px; }
     .modal-box p { font-size: 13px; color: var(--muted); }
-    .msg { font-size: 12px; color: #fcd34d; min-height: 16px; }
+    .msg { font-size: 12px; color: #86efac; min-height: 16px; }
   </style>
 </head>
 <body>
@@ -284,10 +256,7 @@
       </div>
     </div>
 
-    <div class="header-actions">
-      <button class="ghost" id="openLoginBtn">Sign In</button>
-      <button class="primary" id="openUpgradeBtn">Pro $10/mo</button>
-    </div>
+    <button class="primary" id="openUpgradeBtn">Pro $10/mo</button>
   </header>
 
   <main>
@@ -295,49 +264,37 @@
       <section class="card">
         <div class="card-head">
           <h2>Audio Source</h2>
-          <button class="ghost" id="toggleAdvBtn" style="padding: 5px 10px; font-size: 12px;">Advanced</button>
+          <span class="muted" id="statusText">Ready</span>
         </div>
 
         <div class="stack">
           <div class="row">
             <input class="grow" id="ytUrlInput" type="url" placeholder="Paste YouTube link..." />
-            <button class="primary" id="separateYtBtn">Separate</button>
+            <button class="primary" id="loadYtBtn">Load Video</button>
           </div>
 
-          <div class="yt-preview" id="ytPreview">
-            <img id="ytThumb" src="" alt="Thumbnail" />
-            <div class="yt-meta">
-              <div class="yt-title" id="ytTitle">YouTube Track</div>
-              <div class="muted" id="ytHint">Click Separate to load stems into mixer</div>
-            </div>
+          <div class="yt-box" id="ytBox">
+            <iframe id="ytFrame" allow="autoplay; encrypted-media" allowfullscreen></iframe>
           </div>
 
           <div class="row">
             <button id="loadDemoBtn">Demo Stems</button>
-            <label class="muted" style="cursor:pointer;">
+            <label style="cursor:pointer;">
               <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
-              <span style="display:inline-block; padding:9px 12px; border:1px solid var(--border); border-radius:9px; background:var(--card-2); color:var(--text);">Upload Audio</span>
+              <span style="display:inline-block; padding:9px 12px; border:1px solid var(--border); border-radius:9px; background:var(--card-2); font-size:13px; font-weight:500;">Upload Audio</span>
             </label>
-            <span class="muted" id="statusText">Ready</span>
-          </div>
-        </div>
-
-        <div class="advanced-box" id="advBox">
-          <div class="row">
             <button id="vocalCutBtn">Vocal Cut: OFF</button>
-            <span class="muted" id="usageText">3-day trial • 0/5 tracks</span>
           </div>
-          <input id="apiEndpointInput" type="text" placeholder="Demucs Backend URL (optional)" />
         </div>
       </section>
 
       <section class="card">
         <div class="card-head">
-          <h2>Playback &amp; Export</h2>
+          <h2>Mixer Playback</h2>
           <span class="muted" id="timeDisplay">00:00 / 00:00</span>
         </div>
 
-        <canvas id="visualizer" width="600" height="96"></canvas>
+        <canvas id="visualizer" width="600" height="92"></canvas>
 
         <div class="controls-row">
           <div class="row">
@@ -371,23 +328,6 @@
     </section>
   </main>
 
-  <div class="modal-bg" id="loginModal">
-    <div class="modal-box">
-      <div class="card-head">
-        <h3>Sign In</h3>
-        <button class="ghost" id="closeLoginBtn" style="padding:4px 9px;">✕</button>
-      </div>
-      <p>Sign in with your account credentials.</p>
-      <input id="loginUser" type="text" placeholder="Username or email" autocomplete="username" />
-      <input id="loginPass" type="password" placeholder="Password" autocomplete="current-password" />
-      <div class="msg" id="loginMsg"></div>
-      <div class="row" style="justify-content:flex-end;">
-        <button class="danger" id="logoutBtn" style="display:none;">Sign Out</button>
-        <button class="primary" id="submitLoginBtn">Sign In</button>
-      </div>
-    </div>
-  </div>
-
   <div class="modal-bg" id="upgradeModal">
     <div class="modal-box">
       <div class="card-head">
@@ -398,7 +338,7 @@
       <div class="muted" id="modalPlanInfo"></div>
       <div class="msg" id="upgradeMsg"></div>
       <div class="row" style="justify-content:flex-end;">
-        <button class="primary" id="simulateCheckoutBtn">Activate Pro ($10/mo)</button>
+        <button class="primary" id="activateProBtn">Activate Pro ($10/mo)</button>
       </div>
     </div>
   </div>
@@ -411,13 +351,7 @@
     function loadState() {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
       if (saved) return saved;
-      const fresh = {
-        trialStart: Date.now(),
-        tracksUsed: 0,
-        user: null,
-        isPro: false,
-        backendUrl: ""
-      };
+      const fresh = { trialStart: Date.now(), tracksUsed: 0, user: null, isPro: false };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
       return fresh;
     }
@@ -425,7 +359,7 @@
     let state = loadState();
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      renderPlanUI();
+      renderPlanInfo();
     }
 
     function getTrialDaysLeft() {
@@ -439,12 +373,8 @@
 
     function canProcessTrack() {
       if (hasUnlimitedAccess()) return { ok: true };
-      if (getTrialDaysLeft() <= 0) {
-        return { ok: false, reason: "3-day free trial ended. Upgrade to Pro ($10/mo) to continue." };
-      }
-      if (state.tracksUsed >= FREE_TRACK_LIMIT) {
-        return { ok: false, reason: `Free limit reached (${FREE_TRACK_LIMIT} tracks). Upgrade to Pro ($10/mo).` };
-      }
+      if (getTrialDaysLeft() <= 0) return { ok: false, reason: "3-day free trial ended." };
+      if (state.tracksUsed >= FREE_TRACK_LIMIT) return { ok: false, reason: `Free limit reached (${FREE_TRACK_LIMIT} tracks).` };
       return { ok: true };
     }
 
@@ -455,30 +385,18 @@
       }
     }
 
-    function renderPlanUI() {
-      const openLoginBtn = document.getElementById("openLoginBtn");
-      const logoutBtn = document.getElementById("logoutBtn");
-      const usageText = document.getElementById("usageText");
-      const modalPlanInfo = document.getElementById("modalPlanInfo");
-
-      openLoginBtn.textContent = state.user ? state.user.username : "Sign In";
-      logoutBtn.style.display = state.user ? "inline-block" : "none";
-
+    function renderPlanInfo() {
+      const el = document.getElementById("modalPlanInfo");
       if (hasUnlimitedAccess()) {
-        usageText.textContent = "Unlimited access";
-        modalPlanInfo.textContent = "Status: Unlimited access active";
+        el.textContent = "Status: Unlimited access active";
         return;
       }
-
-      const daysLeft = getTrialDaysLeft();
-      usageText.textContent = `${daysLeft}d left • ${state.tracksUsed}/${FREE_TRACK_LIMIT} tracks`;
-      modalPlanInfo.textContent = `Trial: ${daysLeft} day(s) left • ${state.tracksUsed}/${FREE_TRACK_LIMIT} tracks used`;
+      el.textContent = `Trial: ${getTrialDaysLeft()} day(s) left • ${state.tracksUsed}/${FREE_TRACK_LIMIT} tracks used`;
     }
 
-    // --- YouTube Info Preview ---
     function extractYouTubeId(url) {
       try {
-        const u = new URL(url);
+        const u = new URL(url.trim());
         if (u.hostname.includes("youtu.be")) return u.pathname.replace("/", "").split("/")[0];
         if (u.searchParams.get("v")) return u.searchParams.get("v");
         const m = u.pathname.match(/\/(shorts|embed|live)\/([^/?]+)/);
@@ -488,45 +406,20 @@
       }
     }
 
-    async function updateYouTubePreview(rawUrl) {
-      const url = rawUrl.trim();
-      const box = document.getElementById("ytPreview");
-      const thumbEl = document.getElementById("ytThumb");
-      const titleEl = document.getElementById("ytTitle");
-      const hintEl = document.getElementById("ytHint");
-
-      if (!url) {
-        box.classList.remove("open");
+    function loadYouTubePlayer() {
+      const raw = document.getElementById("ytUrlInput").value.trim();
+      const vid = extractYouTubeId(raw);
+      const box = document.getElementById("ytBox");
+      const frame = document.getElementById("ytFrame");
+      if (!vid) {
+        document.getElementById("statusText").textContent = "Invalid YouTube link";
         return;
       }
-
-      const vid = extractYouTubeId(url);
+      frame.src = `https://www.youtube.com/embed/${vid}?rel=0`;
       box.classList.add("open");
-      if (vid) {
-        thumbEl.src = `https://img.youtube.com/vi/${vid}/hqdefault.jpg`;
-        titleEl.textContent = `YouTube Video (${vid})`;
-      } else {
-        thumbEl.removeAttribute("src");
-        titleEl.textContent = url;
-      }
-      hintEl.textContent = "Fetching video info...";
-
-      try {
-        const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);
-        if (res.ok) {
-          const info = await res.json();
-          if (info.title) titleEl.textContent = info.title;
-          if (info.thumbnail_url) thumbEl.src = info.thumbnail_url;
-        }
-      } catch (_) {}
-
-      const hasBackend = Boolean(document.getElementById("apiEndpointInput").value.trim() || state.backendUrl);
-      hintEl.textContent = hasBackend
-        ? "Ready to separate via connected backend"
-        : "No Demucs backend set — Separate loads preview stems into mixer";
+      document.getElementById("statusText").textContent = "YouTube video loaded";
     }
 
-    // --- 6-Track Audio Engine ---
     const STEM_NAMES = ["Vocals", "Drums", "Bass", "Lead Guitar", "Keyboard 🎹", "Other"];
     let audioCtx = null;
     let masterGain = null;
@@ -629,7 +522,7 @@
       if (audioCtx.state === "suspended") audioCtx.resume();
       const dur = getMaxDuration();
       if (dur <= 0) {
-        document.getElementById("statusText").textContent = "Load stems first";
+        document.getElementById("statusText").textContent = "Load Demo Stems or Upload Audio";
         return;
       }
 
@@ -676,7 +569,7 @@
       return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
-    function generateDemoBuffers(label = "Demo loaded") {
+    function generateDemoBuffers() {
       initAudio();
       const sr = audioCtx.sampleRate;
       const length = sr * 6;
@@ -775,7 +668,7 @@
       tracks[5].buffer = othBuf;
       stopMix();
       renderTracksUI();
-      document.getElementById("statusText").textContent = label;
+      document.getElementById("statusText").textContent = "Demo stems ready";
     }
 
     function applyLocalVocalCutToBuffer(buf) {
@@ -809,50 +702,6 @@
       stopMix();
       renderTracksUI();
       document.getElementById("statusText").textContent = file.name;
-    }
-
-    async function separateYouTubeAudio() {
-      const gate = canProcessTrack();
-      if (!gate.ok) return openUpgradeWithReason(gate.reason);
-      const url = document.getElementById("ytUrlInput").value.trim();
-      if (!url) {
-        document.getElementById("statusText").textContent = "Paste YouTube link first";
-        return;
-      }
-      await updateYouTubePreview(url);
-
-      const endpoint = document.getElementById("apiEndpointInput").value.trim() || state.backendUrl;
-      if (!endpoint) {
-        generateDemoBuffers("Preview stems loaded (add backend URL for real YouTube audio)");
-        recordTrackUsage();
-        return;
-      }
-      try {
-        document.getElementById("statusText").textContent = "Separating...";
-        const res = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ youtube_url: url })
-        });
-        if (!res.ok) throw new Error("Failed");
-        const data = await res.json();
-        initAudio();
-        const keyMap = [data.vocals_url, data.drums_url, data.bass_url, data.guitar_url, data.keyboard_url || data.keys_url, data.other_url];
-        for (let i = 0; i < 6; i++) {
-          if (keyMap[i]) {
-            const r = await fetch(keyMap[i]);
-            tracks[i].buffer = await audioCtx.decodeAudioData(await r.arrayBuffer());
-          } else {
-            tracks[i].buffer = null;
-          }
-        }
-        recordTrackUsage();
-        stopMix();
-        renderTracksUI();
-        document.getElementById("statusText").textContent = "Stems ready";
-      } catch (_) {
-        generateDemoBuffers("Backend unreachable — preview stems loaded");
-      }
     }
 
     async function exportMixToWav() {
@@ -1008,75 +857,33 @@
       }
     }
 
-    const loginModal = document.getElementById("loginModal");
     const upgradeModal = document.getElementById("upgradeModal");
-
-    document.getElementById("toggleAdvBtn").onclick = () => {
-      document.getElementById("advBox").classList.toggle("open");
-    };
-    document.getElementById("openLoginBtn").onclick = () => {
-      document.getElementById("loginMsg").textContent = "";
-      loginModal.classList.add("open");
-    };
-    document.getElementById("closeLoginBtn").onclick = () => loginModal.classList.remove("open");
-
-    document.getElementById("submitLoginBtn").onclick = () => {
-      const u = document.getElementById("loginUser").value.trim();
-      const p = document.getElementById("loginPass").value;
-      if (!u || !p) {
-        document.getElementById("loginMsg").textContent = "Enter username and password.";
-        return;
-      }
-      state.user = (u === "Risingstar" && p === "star24")
-        ? { username: "Risingstar", role: "admin" }
-        : { username: u, role: "member" };
-      saveState();
-      loginModal.classList.remove("open");
-    };
-
-    document.getElementById("logoutBtn").onclick = () => {
-      state.user = null;
-      saveState();
-      loginModal.classList.remove("open");
-    };
-
     function openUpgradeWithReason(reason) {
       document.getElementById("upgradeMsg").textContent = reason || "";
-      renderPlanUI();
+      renderPlanInfo();
       upgradeModal.classList.add("open");
     }
 
     document.getElementById("openUpgradeBtn").onclick = () => openUpgradeWithReason("");
     document.getElementById("closeUpgradeBtn").onclick = () => upgradeModal.classList.remove("open");
-    document.getElementById("simulateCheckoutBtn").onclick = () => {
+    document.getElementById("activateProBtn").onclick = () => {
       state.isPro = true;
       saveState();
       document.getElementById("upgradeMsg").textContent = "Pro ($10/mo) activated.";
     };
 
-    let ytDebounce = null;
-    document.getElementById("ytUrlInput").oninput = (e) => {
-      clearTimeout(ytDebounce);
-      ytDebounce = setTimeout(() => updateYouTubePreview(e.target.value), 350);
-    };
-
+    document.getElementById("loadYtBtn").onclick = loadYouTubePlayer;
     document.getElementById("playBtn").onclick = () => (isPlaying ? pauseMix() : playMix());
     document.getElementById("stopBtn").onclick = stopMix;
     document.getElementById("exportWavBtn").onclick = exportMixToWav;
     document.getElementById("loadDemoBtn").onclick = () => {
       const gate = canProcessTrack();
       if (!gate.ok) return openUpgradeWithReason(gate.reason);
-      generateDemoBuffers("Demo loaded");
+      generateDemoBuffers();
       recordTrackUsage();
     };
-    document.getElementById("separateYtBtn").onclick = separateYouTubeAudio;
     document.getElementById("audioFileInput").onchange = (e) => {
       if (e.target.files && e.target.files[0]) loadAudioFile(e.target.files[0]);
-    };
-    document.getElementById("apiEndpointInput").onchange = (e) => {
-      state.backendUrl = e.target.value.trim();
-      saveState();
-      updateYouTubePreview(document.getElementById("ytUrlInput").value);
     };
     document.getElementById("vocalCutBtn").onclick = (e) => {
       vocalCutEnabled = !vocalCutEnabled;
@@ -1101,8 +908,6 @@
       if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(val, audioCtx.currentTime, 0.015);
     };
 
-    if (state.backendUrl) document.getElementById("apiEndpointInput").value = state.backendUrl;
-    renderPlanUI();
     renderTracksUI();
     drawLoop();
   </script>
