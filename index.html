@@ -456,13 +456,17 @@
 
           <div class="stack">
             <div class="row">
-              <input class="grow" id="ytUrlInput" type="url" placeholder="Paste YouTube link..." />
+              <input class="grow" id="ytUrlInput" type="url" placeholder="Paste YouTube link (video preview)..." />
               <button class="primary" id="loadYtBtn">Load Video</button>
             </div>
 
             <div class="yt-box" id="ytBox">
               <iframe id="ytFrame" allow="autoplay; encrypted-media" allowfullscreen></iframe>
             </div>
+
+            <p class="muted">
+              Note: YouTube embed plays in the video box above. For mixer playback &amp; Vocal Cut, use <strong>Upload Audio</strong>.
+            </p>
 
             <div class="row">
               <label style="cursor:pointer;">
@@ -701,10 +705,10 @@
       }
       frame.src = `https://www.youtube.com/embed/${vid}?rel=0`;
       box.classList.add("open");
-      document.getElementById("statusText").textContent = "YouTube video loaded";
+      document.getElementById("statusText").textContent = "YouTube video loaded (upload audio file to use mixer)";
     }
 
-    const STEM_NAMES = ["Vocals", "Drums", "Bass", "Lead Guitar", "Keyboard 🎹", "Other"];
+    const STEM_NAMES = ["Vocals", "Drums", "Bass", "Lead Guitar", "Keyboard 🎹", "Vocal Cut"];
     let audioCtx = null;
     let masterGain = null;
     let analyser = null;
@@ -838,7 +842,7 @@
       startTime = audioCtx.currentTime - offset / speed;
       isPlaying = true;
       document.getElementById("playBtn").textContent = "Pause";
-      document.getElementById("statusText").textContent = "Playing uploaded audio";
+      document.getElementById("statusText").textContent = vocalCutEnabled ? "Playing (Vocal Cut ON)" : "Playing uploaded audio";
     }
 
     function pauseMix() {
@@ -868,9 +872,8 @@
     }
 
     function applyLocalVocalCutToBuffer(buf) {
-      if (!buf) return buf;
-      if (buf.numberOfChannels < 2) {
-        return buf;
+      if (!buf || buf.numberOfChannels < 2) {
+        return null;
       }
       const out = audioCtx.createBuffer(2, buf.length, buf.sampleRate);
       const lIn = buf.getChannelData(0);
@@ -891,9 +894,14 @@
       btn.classList.toggle("active", vocalCutEnabled);
 
       if (uploadedOriginalBuffer) {
+        initAudio();
+        const cutBuf = vocalCutEnabled ? applyLocalVocalCutToBuffer(uploadedOriginalBuffer) : null;
+        if (vocalCutEnabled && !cutBuf) {
+          document.getElementById("statusText").textContent = "Mono audio detected: stereo center Vocal Cut needs a 2-channel file";
+        }
         tracks[0].buffer = uploadedOriginalBuffer;
-        tracks[0].muted = vocalCutEnabled;
-        tracks[5].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(uploadedOriginalBuffer) : null;
+        tracks[0].muted = vocalCutEnabled && Boolean(cutBuf);
+        tracks[5].buffer = cutBuf;
         tracks[5].muted = false;
       }
 
@@ -916,13 +924,16 @@
       const arrBuf = await file.arrayBuffer();
       const decoded = await audioCtx.decodeAudioData(arrBuf);
       uploadedOriginalBuffer = decoded;
+      const cutBuf = vocalCutEnabled ? applyLocalVocalCutToBuffer(decoded) : null;
+
       tracks[0].buffer = decoded;
       tracks[1].buffer = null;
       tracks[2].buffer = null;
       tracks[3].buffer = null;
       tracks[4].buffer = null;
-      tracks[5].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(decoded) : null;
-      tracks[0].muted = vocalCutEnabled;
+      tracks[5].buffer = cutBuf;
+      tracks[0].muted = vocalCutEnabled && Boolean(cutBuf);
+
       recordTrackUsage();
       stopMix();
       renderTracksUI();
@@ -1164,7 +1175,11 @@
       }
       vocalCutEnabled = !vocalCutEnabled;
       syncVocalCutState();
-      document.getElementById("statusText").textContent = vocalCutEnabled ? "Vocal Cut ON" : "Vocal Cut OFF";
+      if (vocalCutEnabled && uploadedOriginalBuffer.numberOfChannels >= 2) {
+        document.getElementById("statusText").textContent = "Vocal Cut ON (center vocal reduced)";
+      } else if (!vocalCutEnabled) {
+        document.getElementById("statusText").textContent = "Vocal Cut OFF";
+      }
     };
     document.getElementById("speedSlider").oninput = (e) => {
       const val = parseFloat(e.target.value) || 1;
