@@ -497,8 +497,8 @@
               </div>
               <div class="range-item">
                 <span>Master</span>
-                <input id="masterVolSlider" type="range" min="0" max="1.5" step="0.02" value="0.9" />
-                <span id="masterVolVal">90%</span>
+                <input id="masterVolSlider" type="range" min="0" max="1.5" step="0.02" value="1" />
+                <span id="masterVolVal">100%</span>
               </div>
             </div>
           </div>
@@ -531,7 +531,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "novastem_full_v1";
+    const STORAGE_KEY = "novastem_playfix_v1";
     const TRIAL_DAYS = 3;
     const FREE_TRACK_LIMIT = 5;
 
@@ -774,14 +774,14 @@
     }
 
     function applyTrackParams(t) {
-      if (!audioCtx) return;
+      if (!audioCtx || !t.gainNode) return;
       const anySolo = tracks.some((tr) => tr.solo);
       const audible = !t.muted && (!anySolo || t.solo);
-      t.gainNode.gain.setTargetAtTime(audible ? t.volume : 0, audioCtx.currentTime, 0.015);
-      t.panNode.pan.setTargetAtTime(t.pan, audioCtx.currentTime, 0.015);
-      t.lowEq.gain.setTargetAtTime(t.low, audioCtx.currentTime, 0.015);
-      t.midEq.gain.setTargetAtTime(t.mid, audioCtx.currentTime, 0.015);
-      t.highEq.gain.setTargetAtTime(t.high, audioCtx.currentTime, 0.015);
+      t.gainNode.gain.setTargetAtTime(audible ? t.volume : 0, audioCtx.currentTime, 0.01);
+      t.panNode.pan.setTargetAtTime(t.pan, audioCtx.currentTime, 0.01);
+      t.lowEq.gain.setTargetAtTime(t.low, audioCtx.currentTime, 0.01);
+      t.midEq.gain.setTargetAtTime(t.mid, audioCtx.currentTime, 0.01);
+      t.highEq.gain.setTargetAtTime(t.high, audioCtx.currentTime, 0.01);
     }
 
     function refreshAllTracks() {
@@ -798,15 +798,21 @@
           try {
             t.source.stop();
           } catch (_) {}
-          t.source.disconnect();
+          try {
+            t.source.disconnect();
+          } catch (_) {}
           t.source = null;
         }
       });
     }
 
-    function playMix() {
+    async function playMix() {
       initAudio();
-      if (audioCtx.state === "suspended") audioCtx.resume();
+      if (audioCtx.state === "suspended") {
+        await audioCtx.resume();
+      }
+      masterGain.gain.setValueAtTime(parseFloat(document.getElementById("masterVolSlider").value), audioCtx.currentTime);
+
       const dur = getMaxDuration();
       if (dur <= 0) {
         document.getElementById("statusText").textContent = "Upload an audio file first";
@@ -814,14 +820,16 @@
       }
 
       stopSources();
-      const speed = parseFloat(document.getElementById("speedSlider").value);
-      const offset = pauseOffset % dur;
+      refreshAllTracks();
+
+      const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
+      const offset = Math.max(0, pauseOffset % dur);
 
       tracks.forEach((t) => {
         if (!t.buffer) return;
         const src = audioCtx.createBufferSource();
         src.buffer = t.buffer;
-        src.playbackRate.value = speed;
+        src.playbackRate.setValueAtTime(speed, audioCtx.currentTime);
         src.connect(t.lowEq);
         src.start(0, offset);
         t.source = src;
@@ -830,15 +838,17 @@
       startTime = audioCtx.currentTime - offset / speed;
       isPlaying = true;
       document.getElementById("playBtn").textContent = "Pause";
+      document.getElementById("statusText").textContent = "Playing uploaded audio";
     }
 
     function pauseMix() {
       if (!isPlaying || !audioCtx) return;
-      const speed = parseFloat(document.getElementById("speedSlider").value);
-      pauseOffset = (audioCtx.currentTime - startTime) * speed;
+      const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
+      pauseOffset = Math.max(0, (audioCtx.currentTime - startTime) * speed);
       stopSources();
       isPlaying = false;
       document.getElementById("playBtn").textContent = "Play";
+      document.getElementById("statusText").textContent = "Paused";
     }
 
     function stopMix() {
@@ -847,6 +857,7 @@
       pauseOffset = 0;
       document.getElementById("playBtn").textContent = "Play";
       document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
+      document.getElementById("statusText").textContent = uploadedOriginalBuffer ? "Ready to play" : "Upload an audio file to start";
     }
 
     function fmtTime(sec) {
@@ -857,7 +868,10 @@
     }
 
     function applyLocalVocalCutToBuffer(buf) {
-      if (!buf || buf.numberOfChannels < 2) return buf;
+      if (!buf) return buf;
+      if (buf.numberOfChannels < 2) {
+        return buf;
+      }
       const out = audioCtx.createBuffer(2, buf.length, buf.sampleRate);
       const lIn = buf.getChannelData(0);
       const rIn = buf.getChannelData(1);
@@ -885,12 +899,20 @@
 
       refreshAllTracks();
       renderTracksUI();
+      if (isPlaying) {
+        const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
+        pauseOffset = Math.max(0, (audioCtx.currentTime - startTime) * speed);
+        playMix();
+      }
     }
 
     async function loadAudioFile(file) {
       const gate = canProcessTrack();
       if (!gate.ok) return openUpgradeWithReason(gate.reason);
       initAudio();
+      if (audioCtx.state === "suspended") {
+        await audioCtx.resume();
+      }
       const arrBuf = await file.arrayBuffer();
       const decoded = await audioCtx.decodeAudioData(arrBuf);
       uploadedOriginalBuffer = decoded;
@@ -904,15 +926,15 @@
       recordTrackUsage();
       stopMix();
       renderTracksUI();
-      document.getElementById("statusText").textContent = file.name;
+      document.getElementById("statusText").textContent = `${file.name} (${fmtTime(decoded.duration)})`;
     }
 
     async function exportMixToWav() {
       const dur = getMaxDuration();
       if (dur <= 0) return;
       const sr = 44100;
-      const speed = parseFloat(document.getElementById("speedSlider").value);
-      const offline = new OfflineAudioContext(2, Math.ceil((dur / speed) * sr), sr);
+      const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
+      const offline = new OfflineAudioContext(2, Math.max(1, Math.ceil((dur / speed) * sr)), sr);
       const offMaster = offline.createGain();
       offMaster.gain.value = parseFloat(document.getElementById("masterVolSlider").value);
       offMaster.connect(offline.destination);
@@ -923,11 +945,33 @@
         const src = offline.createBufferSource();
         src.buffer = t.buffer;
         src.playbackRate.value = speed;
+
+        const low = offline.createBiquadFilter();
+        low.type = "lowshelf";
+        low.frequency.value = 180;
+        low.gain.value = t.low;
+
+        const mid = offline.createBiquadFilter();
+        mid.type = "peaking";
+        mid.frequency.value = 1200;
+        mid.Q.value = 1.0;
+        mid.gain.value = t.mid;
+
+        const high = offline.createBiquadFilter();
+        high.type = "highshelf";
+        high.frequency.value = 4200;
+        high.gain.value = t.high;
+
         const g = offline.createGain();
         g.gain.value = !t.muted && (!anySolo || t.solo) ? t.volume : 0;
+
         const pan = offline.createStereoPanner();
         pan.pan.value = t.pan;
-        src.connect(pan);
+
+        src.connect(low);
+        low.connect(mid);
+        mid.connect(high);
+        high.connect(pan);
         pan.connect(g);
         g.connect(offMaster);
         src.start(0);
@@ -1060,7 +1104,7 @@
 
       const dur = getMaxDuration();
       if (isPlaying && audioCtx && dur > 0) {
-        const speed = parseFloat(document.getElementById("speedSlider").value);
+        const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
         const cur = (audioCtx.currentTime - startTime) * speed;
         if (cur >= dur) stopMix();
         else document.getElementById("timeDisplay").textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
@@ -1123,10 +1167,11 @@
       document.getElementById("statusText").textContent = vocalCutEnabled ? "Vocal Cut ON" : "Vocal Cut OFF";
     };
     document.getElementById("speedSlider").oninput = (e) => {
-      const val = parseFloat(e.target.value);
+      const val = parseFloat(e.target.value) || 1;
       document.getElementById("speedVal").textContent = `${val.toFixed(2)}x`;
       if (isPlaying && audioCtx) {
-        pauseOffset = (audioCtx.currentTime - startTime) * parseFloat(e.target.dataset.prev || "1");
+        const prev = parseFloat(e.target.dataset.prev || "1") || 1;
+        pauseOffset = Math.max(0, (audioCtx.currentTime - startTime) * prev);
         playMix();
       }
       e.target.dataset.prev = val;
@@ -1134,7 +1179,7 @@
     document.getElementById("masterVolSlider").oninput = (e) => {
       const val = parseFloat(e.target.value);
       document.getElementById("masterVolVal").textContent = `${Math.round(val * 100)}%`;
-      if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(val, audioCtx.currentTime, 0.015);
+      if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
     };
 
     syncScreenState();
