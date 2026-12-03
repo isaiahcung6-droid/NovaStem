@@ -13,10 +13,14 @@
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #6366f1;
-      --danger: #ef4444;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
@@ -25,9 +29,10 @@
       line-height: 1.5;
     }
 
-    button, input {
+    button,
+    input {
       font-family: inherit;
-      color: inherit;
+      color: var(--text);
     }
 
     button {
@@ -40,23 +45,36 @@
       font-weight: 500;
       transition: background 0.15s, border-color 0.15s;
     }
-    button:hover { border-color: var(--accent); background: #222c3d; }
+
+    button:hover {
+      border-color: var(--accent);
+      background: #222c3d;
+    }
+
     button.primary {
       background: var(--accent);
       border-color: var(--accent);
-      color: #fff;
+      color: #ffffff;
       font-weight: 600;
     }
-    button.primary:hover { filter: brightness(1.08); }
-    button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-    button.ghost { background: transparent; }
-    button.danger {
-      background: rgba(239, 68, 68, 0.14);
-      border-color: rgba(239, 68, 68, 0.45);
-      color: #fca5a5;
+
+    button.primary:hover {
+      filter: brightness(1.08);
     }
 
-    input[type="text"], input[type="url"], input[type="password"] {
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    button.ghost {
+      background: transparent;
+    }
+
+    input[type="text"],
+    input[type="url"],
+    input[type="password"] {
       width: 100%;
       background: var(--bg);
       border: 1px solid var(--border);
@@ -64,7 +82,88 @@
       padding: 10px 12px;
       font-size: 13px;
     }
-    input:focus { outline: none; border-color: var(--accent); }
+
+    input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .auth-screen {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: var(--accent);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+      color: #ffffff;
+    }
+
+    .brand-title {
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .muted {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .grow {
+      flex: 1;
+      min-width: 180px;
+    }
+
+    .msg {
+      font-size: 12px;
+      color: #fcd34d;
+      min-height: 16px;
+    }
+
+    .msg.ok {
+      color: #86efac;
+    }
+
+    #appView {
+      display: none;
+    }
 
     header {
       display: flex;
@@ -79,17 +178,11 @@
       z-index: 20;
     }
 
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .logo {
-      width: 34px; height: 34px; border-radius: 9px;
-      background: var(--accent);
-      display: grid; place-items: center;
-      font-weight: 800; font-size: 13px; color: #fff;
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
-    .brand-title { font-size: 17px; font-weight: 700; }
-    .brand-sub { font-size: 11px; color: var(--muted); }
-
-    .header-actions { display: flex; align-items: center; gap: 8px; }
 
     main {
       max-width: 1280px;
@@ -104,8 +197,11 @@
       grid-template-columns: 1.15fr 1fr;
       gap: 18px;
     }
+
     @media (max-width: 900px) {
-      .top-grid { grid-template-columns: 1fr; }
+      .top-grid {
+        grid-template-columns: 1fr;
+      }
     }
 
     .card {
@@ -123,12 +219,16 @@
       align-items: center;
       gap: 10px;
     }
-    .card-head h2 { font-size: 15px; font-weight: 600; }
-    .muted { font-size: 12px; color: var(--muted); }
 
-    .stack { display: grid; gap: 10px; }
-    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .grow { flex: 1; min-width: 180px; }
+    .card-head h2 {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .stack {
+      display: grid;
+      gap: 10px;
+    }
 
     .yt-box {
       display: none;
@@ -137,7 +237,11 @@
       overflow: hidden;
       background: var(--bg);
     }
-    .yt-box.open { display: block; }
+
+    .yt-box.open {
+      display: block;
+    }
+
     .yt-box iframe {
       width: 100%;
       aspect-ratio: 16 / 9;
@@ -147,7 +251,7 @@
 
     canvas {
       width: 100%;
-      height: 92px;
+      height: 110px;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -169,6 +273,7 @@
       font-size: 12px;
       color: var(--muted);
     }
+
     input[type="range"] {
       width: 92px;
       accent-color: var(--accent);
@@ -180,8 +285,18 @@
       grid-template-columns: repeat(3, 1fr);
       gap: 14px;
     }
-    @media (max-width: 960px) { .mixer-grid { grid-template-columns: repeat(2, 1fr); } }
-    @media (max-width: 580px) { .mixer-grid { grid-template-columns: 1fr; } }
+
+    @media (max-width: 960px) {
+      .mixer-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 580px) {
+      .mixer-grid {
+        grid-template-columns: 1fr;
+      }
+    }
 
     .track-card {
       background: var(--card-2);
@@ -191,15 +306,32 @@
       display: grid;
       gap: 10px;
     }
+
     .track-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
-    .track-title { font-size: 14px; font-weight: 600; }
-    .track-state { font-size: 11px; color: var(--muted); }
-    .ms-group { display: flex; gap: 6px; }
-    .ms-group button { padding: 4px 9px; font-size: 11px; }
+
+    .track-title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .track-state {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .ms-group {
+      display: flex;
+      gap: 6px;
+    }
+
+    .ms-group button {
+      padding: 4px 9px;
+      font-size: 11px;
+    }
 
     .slider-line {
       display: flex;
@@ -209,7 +341,10 @@
       font-size: 12px;
       color: var(--muted);
     }
-    .slider-line input[type="range"] { width: 120px; }
+
+    .slider-line input[type="range"] {
+      width: 120px;
+    }
 
     .eq-row {
       display: grid;
@@ -220,6 +355,7 @@
       border-radius: 9px;
       padding: 8px;
     }
+
     .eq-col {
       display: grid;
       gap: 4px;
@@ -227,7 +363,10 @@
       font-size: 11px;
       color: var(--muted);
     }
-    .eq-col input[type="range"] { width: 100%; }
+
+    .eq-col input[type="range"] {
+      width: 100%;
+    }
 
     .modal-bg {
       position: fixed;
@@ -238,7 +377,11 @@
       padding: 16px;
       z-index: 50;
     }
-    .modal-bg.open { display: grid; }
+
+    .modal-bg.open {
+      display: grid;
+    }
+
     .modal-box {
       width: 100%;
       max-width: 400px;
@@ -249,119 +392,127 @@
       display: grid;
       gap: 12px;
     }
-    .modal-box h3 { font-size: 17px; }
-    .modal-box p { font-size: 13px; color: var(--muted); }
-    .msg { font-size: 12px; color: #fcd34d; min-height: 16px; }
-    .msg.ok { color: #86efac; }
+
+    .modal-box h3 {
+      font-size: 17px;
+    }
+
+    .modal-box p {
+      font-size: 13px;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <div class="logo">NS</div>
-      <div>
-        <div class="brand-title">NovaStem</div>
-        <div class="brand-sub">Rising Star Music Studio</div>
+
+  <section class="auth-screen" id="authView">
+    <div class="auth-card">
+      <div class="brand">
+        <div class="logo">NS</div>
+        <div>
+          <div class="brand-title">NovaStem</div>
+          <div class="brand-sub">Rising Star Music Studio</div>
+        </div>
       </div>
-    </div>
 
-    <div class="header-actions">
-      <button class="ghost" id="openAuthBtn">Sign In</button>
-      <button class="primary" id="openUpgradeBtn">Pro $10/mo</button>
-    </div>
-  </header>
-
-  <main>
-    <div class="top-grid">
-      <section class="card">
-        <div class="card-head">
-          <h2>Audio Source</h2>
-          <span class="muted" id="statusText">Ready</span>
-        </div>
-
-        <div class="stack">
-          <div class="row">
-            <input class="grow" id="ytUrlInput" type="url" placeholder="Paste YouTube link..." />
-            <button class="primary" id="loadYtBtn">Load Video</button>
-          </div>
-
-          <div class="yt-box" id="ytBox">
-            <iframe id="ytFrame" allow="autoplay; encrypted-media" allowfullscreen></iframe>
-          </div>
-
-          <div class="row">
-            <button id="loadDemoBtn">Demo Stems</button>
-            <label style="cursor:pointer;">
-              <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
-              <span style="display:inline-block; padding:9px 12px; border:1px solid var(--border); border-radius:9px; background:var(--card-2); font-size:13px; font-weight:500;">Upload Audio</span>
-            </label>
-            <button id="vocalCutBtn">Vocal Cut: OFF</button>
-          </div>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <h2>Mixer Playback</h2>
-          <span class="muted" id="timeDisplay">00:00 / 00:00</span>
-        </div>
-
-        <canvas id="visualizer" width="600" height="92"></canvas>
-
-        <div class="controls-row">
-          <div class="row">
-            <button class="primary" id="playBtn">Play</button>
-            <button id="stopBtn">Stop</button>
-            <button id="exportWavBtn">Export WAV</button>
-          </div>
-
-          <div class="row">
-            <div class="range-item">
-              <span>Speed</span>
-              <input id="speedSlider" type="range" min="0.6" max="1.4" step="0.02" value="1" />
-              <span id="speedVal">1.00x</span>
-            </div>
-            <div class="range-item">
-              <span>Master</span>
-              <input id="masterVolSlider" type="range" min="0" max="1.5" step="0.02" value="0.9" />
-              <span id="masterVolVal">90%</span>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <section class="card">
-      <div class="card-head">
-        <h2>Studio Mixer</h2>
-        <span class="muted">6 Stems</span>
-      </div>
-      <div class="mixer-grid" id="tracksContainer"></div>
-    </section>
-  </main>
-
-  <div class="modal-bg" id="authModal">
-    <div class="modal-box">
-      <div class="card-head">
-        <h3 id="authTitle">Sign In</h3>
-        <button class="ghost" id="closeAuthBtn" style="padding:4px 9px;">✕</button>
-      </div>
-      <p id="authSub">3-day free trial includes 5 tracks. Sign in or register an account.</p>
+      <p class="muted">3-day free trial includes 5 tracks. Sign in or create an account to open the studio.</p>
 
       <div class="row" style="gap:6px;">
-        <button class="active" id="tabLoginBtn" style="flex:1; padding:7px;">Sign In</button>
-        <button id="tabRegisterBtn" style="flex:1; padding:7px;">Register</button>
+        <button class="active" id="tabLoginBtn" style="flex:1; padding:8px;">Sign In</button>
+        <button id="tabRegisterBtn" style="flex:1; padding:8px;">Register</button>
       </div>
 
       <input id="authUser" type="text" placeholder="Username or email" autocomplete="username" />
       <input id="authPass" type="password" placeholder="Password" autocomplete="current-password" />
       <div class="msg" id="authMsg"></div>
 
-      <div class="row" style="justify-content:space-between;">
-        <button class="danger" id="signOutBtn" style="display:none;">Sign Out</button>
-        <button class="primary" id="submitAuthBtn" style="margin-left:auto;">Sign In</button>
-      </div>
+      <button class="primary" id="submitAuthBtn" style="width:100%;">Sign In</button>
     </div>
+  </section>
+
+  <div id="appView">
+    <header>
+      <div class="brand">
+        <div class="logo">NS</div>
+        <div>
+          <div class="brand-title">NovaStem</div>
+          <div class="brand-sub">Rising Star Music Studio</div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button class="primary" id="openUpgradeBtn">Pro $10/mo</button>
+        <button class="ghost" id="signOutBtn">Sign Out</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="top-grid">
+        <section class="card">
+          <div class="card-head">
+            <h2>Audio Source</h2>
+            <span class="muted" id="statusText">Upload an audio file to start</span>
+          </div>
+
+          <div class="stack">
+            <div class="row">
+              <input class="grow" id="ytUrlInput" type="url" placeholder="Paste YouTube link..." />
+              <button class="primary" id="loadYtBtn">Load Video</button>
+            </div>
+
+            <div class="yt-box" id="ytBox">
+              <iframe id="ytFrame" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+            </div>
+
+            <div class="row">
+              <label style="cursor:pointer;">
+                <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
+                <span style="display:inline-block; padding:9px 12px; border:1px solid var(--border); border-radius:9px; background:var(--card-2); font-size:13px; font-weight:500;">Upload Audio</span>
+              </label>
+              <button id="vocalCutBtn">Vocal Cut: OFF</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Mixer Playback</h2>
+            <span class="muted" id="timeDisplay">00:00 / 00:00</span>
+          </div>
+
+          <canvas id="visualizer" width="600" height="110"></canvas>
+
+          <div class="controls-row">
+            <div class="row">
+              <button class="primary" id="playBtn">Play</button>
+              <button id="stopBtn">Stop</button>
+              <button id="exportWavBtn">Export WAV</button>
+            </div>
+
+            <div class="row">
+              <div class="range-item">
+                <span>Speed</span>
+                <input id="speedSlider" type="range" min="0.6" max="1.4" step="0.02" value="1" />
+                <span id="speedVal">1.00x</span>
+              </div>
+              <div class="range-item">
+                <span>Master</span>
+                <input id="masterVolSlider" type="range" min="0" max="1.5" step="0.02" value="0.9" />
+                <span id="masterVolVal">90%</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Studio Mixer</h2>
+          <span class="muted" id="planSummaryText">6 Stems</span>
+        </div>
+        <div class="mixer-grid" id="tracksContainer"></div>
+      </section>
+    </main>
   </div>
 
   <div class="modal-bg" id="upgradeModal">
@@ -380,72 +531,152 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "novastem_state_v2";
+    const STORAGE_KEY = "novastem_full_v1";
     const TRIAL_DAYS = 3;
     const FREE_TRACK_LIMIT = 5;
 
     function loadState() {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
       if (saved) return saved;
-      const fresh = {
-        trialStart: Date.now(),
-        tracksUsed: 0,
-        users: [],
-        currentUser: null,
-        isPro: false
-      };
+      const fresh = { users: [], currentUser: null };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
       return fresh;
     }
 
     let state = loadState();
+
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      renderAccountUI();
+      syncScreenState();
     }
 
-    function getTrialDaysLeft() {
-      const elapsed = (Date.now() - state.trialStart) / (1000 * 60 * 60 * 24);
+    function getActiveAccount() {
+      if (!state.currentUser) return null;
+      if (state.currentUser.role === "admin") return state.currentUser;
+      return state.users.find((u) => u.username.toLowerCase() === state.currentUser.username.toLowerCase()) || null;
+    }
+
+    function getTrialDaysLeft(acc) {
+      const start = acc && acc.trialStart ? acc.trialStart : Date.now();
+      const elapsed = (Date.now() - start) / (1000 * 60 * 60 * 24);
       return Math.max(0, Math.ceil(TRIAL_DAYS - elapsed));
     }
 
     function hasUnlimitedAccess() {
-      return Boolean((state.currentUser && state.currentUser.role === "admin") || state.isPro);
+      const acc = getActiveAccount();
+      return Boolean(acc && (acc.role === "admin" || acc.isPro));
     }
 
     function canProcessTrack() {
+      const acc = getActiveAccount();
+      if (!acc) return { ok: false, reason: "Please sign in first." };
       if (hasUnlimitedAccess()) return { ok: true };
-      if (getTrialDaysLeft() <= 0) {
+      if (getTrialDaysLeft(acc) <= 0) {
         return { ok: false, reason: "3-day free trial ended. Upgrade to Pro ($10/mo) to continue." };
       }
-      if (state.tracksUsed >= FREE_TRACK_LIMIT) {
+      if ((acc.tracksUsed || 0) >= FREE_TRACK_LIMIT) {
         return { ok: false, reason: `Free limit reached (${FREE_TRACK_LIMIT} tracks). Upgrade to Pro ($10/mo).` };
       }
       return { ok: true };
     }
 
     function recordTrackUsage() {
-      if (!hasUnlimitedAccess()) {
-        state.tracksUsed += 1;
-        saveState();
-      }
+      const acc = getActiveAccount();
+      if (!acc || hasUnlimitedAccess()) return;
+      acc.tracksUsed = (acc.tracksUsed || 0) + 1;
+      saveState();
     }
 
-    function renderAccountUI() {
-      const openAuthBtn = document.getElementById("openAuthBtn");
-      const signOutBtn = document.getElementById("signOutBtn");
-      const trialStatusText = document.getElementById("trialStatusText");
+    function syncScreenState() {
+      const authView = document.getElementById("authView");
+      const appView = document.getElementById("appView");
+      const acc = getActiveAccount();
 
-      openAuthBtn.textContent = state.currentUser ? state.currentUser.username : "Sign In";
-      signOutBtn.style.display = state.currentUser ? "inline-block" : "none";
-
-      if (hasUnlimitedAccess()) {
-        trialStatusText.textContent = "Unlimited access active";
+      if (!acc) {
+        authView.style.display = "grid";
+        appView.style.display = "none";
         return;
       }
-      const daysLeft = getTrialDaysLeft();
-      trialStatusText.textContent = `Free Trial: ${daysLeft} day(s) left • ${state.tracksUsed}/${FREE_TRACK_LIMIT} tracks used`;
+
+      authView.style.display = "none";
+      appView.style.display = "block";
+
+      const planSummary = document.getElementById("planSummaryText");
+      const trialStatus = document.getElementById("trialStatusText");
+
+      if (hasUnlimitedAccess()) {
+        planSummary.textContent = "6 Stems • Unlimited";
+        trialStatus.textContent = "Unlimited access active";
+      } else {
+        const dLeft = getTrialDaysLeft(acc);
+        const used = acc.tracksUsed || 0;
+        planSummary.textContent = `6 Stems • ${dLeft}d left (${used}/${FREE_TRACK_LIMIT} tracks)`;
+        trialStatus.textContent = `Free Trial: ${dLeft} day(s) left • ${used}/${FREE_TRACK_LIMIT} tracks used`;
+      }
     }
+
+    let authMode = "login";
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      document.getElementById("submitAuthBtn").textContent = mode === "login" ? "Sign In" : "Create Account";
+      document.getElementById("tabLoginBtn").classList.toggle("active", mode === "login");
+      document.getElementById("tabRegisterBtn").classList.toggle("active", mode === "register");
+      document.getElementById("authMsg").textContent = "";
+    }
+
+    document.getElementById("tabLoginBtn").onclick = () => setAuthMode("login");
+    document.getElementById("tabRegisterBtn").onclick = () => setAuthMode("register");
+
+    document.getElementById("submitAuthBtn").onclick = () => {
+      const u = document.getElementById("authUser").value.trim();
+      const p = document.getElementById("authPass").value;
+      const msg = document.getElementById("authMsg");
+
+      if (!u || !p) {
+        msg.textContent = "Enter username/email and password.";
+        return;
+      }
+
+      if (u === "Risingstar" && p === "star24") {
+        state.currentUser = { username: "Risingstar", role: "admin" };
+        saveState();
+        return;
+      }
+
+      if (authMode === "register") {
+        const exists = state.users.some((acc) => acc.username.toLowerCase() === u.toLowerCase());
+        if (exists) {
+          msg.textContent = "Account already exists. Switch to Sign In.";
+          return;
+        }
+        state.users.push({
+          username: u,
+          password: p,
+          role: "member",
+          trialStart: Date.now(),
+          tracksUsed: 0,
+          isPro: false
+        });
+        state.currentUser = { username: u, role: "member" };
+        saveState();
+        return;
+      }
+
+      const found = state.users.find((acc) => acc.username.toLowerCase() === u.toLowerCase() && acc.password === p);
+      if (found) {
+        state.currentUser = { username: found.username, role: found.role || "member" };
+        saveState();
+      } else {
+        msg.textContent = "Account not found. Click Register to create a free trial account.";
+      }
+    };
+
+    document.getElementById("signOutBtn").onclick = () => {
+      stopMix();
+      state.currentUser = null;
+      saveState();
+    };
 
     function extractYouTubeId(url) {
       try {
@@ -564,7 +795,9 @@
     function stopSources() {
       tracks.forEach((t) => {
         if (t.source) {
-          try { t.source.stop(); } catch (_) {}
+          try {
+            t.source.stop();
+          } catch (_) {}
           t.source.disconnect();
           t.source = null;
         }
@@ -576,7 +809,7 @@
       if (audioCtx.state === "suspended") audioCtx.resume();
       const dur = getMaxDuration();
       if (dur <= 0) {
-        document.getElementById("statusText").textContent = "Load Demo Stems or Upload Audio";
+        document.getElementById("statusText").textContent = "Upload an audio file first";
         return;
       }
 
@@ -623,109 +856,6 @@
       return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
-    function generateDemoBuffers() {
-      initAudio();
-      uploadedOriginalBuffer = null;
-      const sr = audioCtx.sampleRate;
-      const length = sr * 6;
-      const beatSec = 0.5;
-
-      const vocBuf = audioCtx.createBuffer(2, length, sr);
-      const notes = [261.63, 329.63, 392.0, 329.63, 293.66, 349.23, 440.0, 392.0];
-      for (let ch = 0; ch < 2; ch++) {
-        const d = vocBuf.getChannelData(ch);
-        for (let i = 0; i < length; i++) {
-          const t = i / sr;
-          const nIdx = Math.floor(t / (beatSec / 2)) % notes.length;
-          const localT = (t % (beatSec / 2)) / (beatSec / 2);
-          const env = Math.sin(Math.min(1, localT * 8) * Math.PI * 0.5) * (1 - localT * 0.4);
-          d[i] = Math.sin(2 * Math.PI * notes[nIdx] * t) * 0.19 * env;
-        }
-      }
-
-      const drmBuf = audioCtx.createBuffer(2, length, sr);
-      for (let ch = 0; ch < 2; ch++) {
-        const d = drmBuf.getChannelData(ch);
-        for (let i = 0; i < length; i++) {
-          const t = i / sr;
-          const beatPos = (t % beatSec) / beatSec;
-          const kickEnv = Math.exp(-beatPos * 12);
-          const kick = Math.sin(2 * Math.PI * (55 + kickEnv * 90) * beatPos) * kickEnv * 0.5;
-          const halfPos = (t % (beatSec * 0.5)) / (beatSec * 0.5);
-          const hat = (Math.random() * 2 - 1) * Math.exp(-halfPos * 28) * 0.12;
-          d[i] = kick + hat;
-        }
-      }
-
-      const basBuf = audioCtx.createBuffer(2, length, sr);
-      const bassNotes = [65.41, 73.42, 87.31, 98.0];
-      for (let ch = 0; ch < 2; ch++) {
-        const d = basBuf.getChannelData(ch);
-        for (let i = 0; i < length; i++) {
-          const t = i / sr;
-          const f = bassNotes[Math.floor(t / beatSec) % bassNotes.length];
-          d[i] = (Math.sin(2 * Math.PI * f * t) * 0.7 + Math.sin(4 * Math.PI * f * t) * 0.25) * 0.32;
-        }
-      }
-
-      const gtrBuf = audioCtx.createBuffer(2, length, sr);
-      const leadNotes = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.0, 783.99];
-      for (let ch = 0; ch < 2; ch++) {
-        const d = gtrBuf.getChannelData(ch);
-        for (let i = 0; i < length; i++) {
-          const t = i / sr;
-          const stepDur = beatSec * 0.5;
-          const f = leadNotes[Math.floor(t / stepDur) % leadNotes.length];
-          const localT = (t % stepDur) / stepDur;
-          const env = Math.exp(-localT * 5.5);
-          d[i] = (Math.sin(2 * Math.PI * f * t) * 0.65 + Math.sin(4 * Math.PI * f * t) * 0.25 * env) * 0.22 * env;
-        }
-      }
-
-      const keyBuf = audioCtx.createBuffer(2, length, sr);
-      const chords = [
-        [261.63, 329.63, 392.0, 493.88],
-        [293.66, 349.23, 440.0, 523.25],
-        [349.23, 440.0, 523.25, 659.25],
-        [392.0, 493.88, 587.33, 698.46]
-      ];
-      for (let ch = 0; ch < 2; ch++) {
-        const d = keyBuf.getChannelData(ch);
-        for (let i = 0; i < length; i++) {
-          const t = i / sr;
-          const chordDur = beatSec * 2;
-          const chord = chords[Math.floor(t / chordDur) % chords.length];
-          const localT = (t % chordDur) / chordDur;
-          const env = Math.exp(-localT * 2.4) * Math.min(1, localT * 25);
-          let sum = 0;
-          chord.forEach((freq) => { sum += Math.sin(2 * Math.PI * freq * t); });
-          d[i] = (sum / chord.length) * 0.2 * env;
-        }
-      }
-
-      const othBuf = audioCtx.createBuffer(2, length, sr);
-      const padFreqs = [196.0, 246.94, 293.66];
-      for (let ch = 0; ch < 2; ch++) {
-        const d = othBuf.getChannelData(ch);
-        for (let i = 0; i < length; i++) {
-          const t = i / sr;
-          let sum = 0;
-          padFreqs.forEach((freq) => { sum += Math.sin(2 * Math.PI * freq * t); });
-          d[i] = (sum / padFreqs.length) * 0.14;
-        }
-      }
-
-      tracks[0].buffer = vocBuf;
-      tracks[1].buffer = drmBuf;
-      tracks[2].buffer = basBuf;
-      tracks[3].buffer = gtrBuf;
-      tracks[4].buffer = keyBuf;
-      tracks[5].buffer = othBuf;
-      stopMix();
-      renderTracksUI();
-      document.getElementById("statusText").textContent = "Demo stems ready";
-    }
-
     function applyLocalVocalCutToBuffer(buf) {
       if (!buf || buf.numberOfChannels < 2) return buf;
       const out = audioCtx.createBuffer(2, buf.length, buf.sampleRate);
@@ -751,8 +881,6 @@
         tracks[0].muted = vocalCutEnabled;
         tracks[5].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(uploadedOriginalBuffer) : null;
         tracks[5].muted = false;
-      } else {
-        tracks[0].muted = vocalCutEnabled;
       }
 
       refreshAllTracks();
@@ -796,7 +924,7 @@
         src.buffer = t.buffer;
         src.playbackRate.value = speed;
         const g = offline.createGain();
-        g.gain.value = (!t.muted && (!anySolo || t.solo)) ? t.volume : 0;
+        g.gain.value = !t.muted && (!anySolo || t.solo) ? t.volume : 0;
         const pan = offline.createStereoPanner();
         pan.pan.value = t.pan;
         src.connect(pan);
@@ -823,7 +951,9 @@
       const byteRate = sampleRate * blockAlign;
       const dataSize = samples * blockAlign;
       const view = new DataView(new ArrayBuffer(44 + dataSize));
-      const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+      const writeStr = (off, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+      };
 
       writeStr(0, "RIFF");
       view.setUint32(4, 36 + dataSize, true);
@@ -884,8 +1014,16 @@
             <div class="eq-col"><span>High</span><input class="high-slider" type="range" min="-12" max="12" step="1" value="${t.high}" /></div>
           </div>
         `;
-        el.querySelector(".mute-btn").onclick = () => { t.muted = !t.muted; refreshAllTracks(); renderTracksUI(); };
-        el.querySelector(".solo-btn").onclick = () => { t.solo = !t.solo; refreshAllTracks(); renderTracksUI(); };
+        el.querySelector(".mute-btn").onclick = () => {
+          t.muted = !t.muted;
+          refreshAllTracks();
+          renderTracksUI();
+        };
+        el.querySelector(".solo-btn").onclick = () => {
+          t.solo = !t.solo;
+          refreshAllTracks();
+          renderTracksUI();
+        };
         el.querySelector(".vol-slider").oninput = (e) => {
           t.volume = parseFloat(e.target.value);
           el.querySelector(".vol-lbl").textContent = `${Math.round(t.volume * 100)}%`;
@@ -893,12 +1031,22 @@
         };
         el.querySelector(".pan-slider").oninput = (e) => {
           t.pan = parseFloat(e.target.value);
-          el.querySelector(".pan-lbl").textContent = t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.abs(Math.round(t.pan * 100))}` : `R${Math.round(t.pan * 100)}`;
+          el.querySelector(".pan-lbl").textContent =
+            t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.abs(Math.round(t.pan * 100))}` : `R${Math.round(t.pan * 100)}`;
           applyTrackParams(t);
         };
-        el.querySelector(".low-slider").oninput = (e) => { t.low = parseFloat(e.target.value); applyTrackParams(t); };
-        el.querySelector(".mid-slider").oninput = (e) => { t.mid = parseFloat(e.target.value); applyTrackParams(t); };
-        el.querySelector(".high-slider").oninput = (e) => { t.high = parseFloat(e.target.value); applyTrackParams(t); };
+        el.querySelector(".low-slider").oninput = (e) => {
+          t.low = parseFloat(e.target.value);
+          applyTrackParams(t);
+        };
+        el.querySelector(".mid-slider").oninput = (e) => {
+          t.mid = parseFloat(e.target.value);
+          applyTrackParams(t);
+        };
+        el.querySelector(".high-slider").oninput = (e) => {
+          t.high = parseFloat(e.target.value);
+          applyTrackParams(t);
+        };
         container.appendChild(el);
       });
     }
@@ -920,97 +1068,41 @@
         document.getElementById("timeDisplay").textContent = `${fmtTime(pauseOffset)} / ${fmtTime(dur)}`;
       }
 
-      if (!analyser) return;
-      const bins = analyser.frequencyBinCount;
-      const data = new Uint8Array(bins);
-      analyser.getByteFrequencyData(data);
-      const barW = canvas.width / bins;
-      for (let i = 0; i < bins; i++) {
-        const h = (data[i] / 255) * (canvas.height - 8);
-        ctx2d.fillStyle = "#6366f1";
-        ctx2d.fillRect(i * barW, canvas.height - h, Math.max(1, barW - 1), h);
-      }
-    }
-
-    const authModal = document.getElementById("authModal");
-    const upgradeModal = document.getElementById("upgradeModal");
-    let authMode = "login";
-
-    function setAuthMode(mode) {
-      authMode = mode;
-      document.getElementById("authTitle").textContent = mode === "login" ? "Sign In" : "Register";
-      document.getElementById("submitAuthBtn").textContent = mode === "login" ? "Sign In" : "Create Account";
-      document.getElementById("tabLoginBtn").classList.toggle("active", mode === "login");
-      document.getElementById("tabRegisterBtn").classList.toggle("active", mode === "register");
-      document.getElementById("authMsg").textContent = "";
-    }
-
-    document.getElementById("openAuthBtn").onclick = () => {
-      setAuthMode("login");
-      authModal.classList.add("open");
-    };
-    document.getElementById("closeAuthBtn").onclick = () => authModal.classList.remove("open");
-    document.getElementById("tabLoginBtn").onclick = () => setAuthMode("login");
-    document.getElementById("tabRegisterBtn").onclick = () => setAuthMode("register");
-
-    document.getElementById("submitAuthBtn").onclick = () => {
-      const u = document.getElementById("authUser").value.trim();
-      const p = document.getElementById("authPass").value;
-      const msg = document.getElementById("authMsg");
-
-      if (!u || !p) {
-        msg.textContent = "Enter username/email and password.";
-        return;
-      }
-
-      if (u === "Risingstar" && p === "star24") {
-        state.currentUser = { username: "Risingstar", role: "admin" };
-        saveState();
-        authModal.classList.remove("open");
-        return;
-      }
-
-      if (authMode === "register") {
-        const exists = state.users.some((acc) => acc.username.toLowerCase() === u.toLowerCase());
-        if (exists) {
-          msg.textContent = "Account already exists. Switch to Sign In.";
-          return;
+      if (analyser && isPlaying) {
+        const bins = analyser.frequencyBinCount;
+        const data = new Uint8Array(bins);
+        analyser.getByteFrequencyData(data);
+        const barW = canvas.width / bins;
+        for (let i = 0; i < bins; i++) {
+          const h = (data[i] / 255) * (canvas.height - 10);
+          ctx2d.fillStyle = "#6366f1";
+          ctx2d.fillRect(i * barW, canvas.height - h, Math.max(1, barW - 1), h);
         }
-        const newUser = { username: u, password: p, role: "member" };
-        state.users.push(newUser);
-        state.currentUser = { username: u, role: "member" };
-        saveState();
-        authModal.classList.remove("open");
-        return;
-      }
-
-      const found = state.users.find((acc) => acc.username.toLowerCase() === u.toLowerCase() && acc.password === p);
-      if (found) {
-        state.currentUser = { username: found.username, role: found.role || "member" };
-        saveState();
-        authModal.classList.remove("open");
       } else {
-        msg.textContent = "Invalid credentials. Use Register to create an account.";
+        ctx2d.strokeStyle = "#283347";
+        ctx2d.beginPath();
+        ctx2d.moveTo(0, canvas.height / 2);
+        ctx2d.lineTo(canvas.width, canvas.height / 2);
+        ctx2d.stroke();
       }
-    };
+    }
 
-    document.getElementById("signOutBtn").onclick = () => {
-      state.currentUser = null;
-      saveState();
-      authModal.classList.remove("open");
-    };
+    const upgradeModal = document.getElementById("upgradeModal");
 
     function openUpgradeWithReason(reason) {
       document.getElementById("upgradeMsg").textContent = reason || "";
-      renderAccountUI();
+      syncScreenState();
       upgradeModal.classList.add("open");
     }
 
     document.getElementById("openUpgradeBtn").onclick = () => openUpgradeWithReason("");
     document.getElementById("closeUpgradeBtn").onclick = () => upgradeModal.classList.remove("open");
     document.getElementById("activateProBtn").onclick = () => {
-      state.isPro = true;
-      saveState();
+      const acc = getActiveAccount();
+      if (acc && acc.role !== "admin") {
+        acc.isPro = true;
+        saveState();
+      }
       document.getElementById("upgradeMsg").textContent = "Pro ($10/mo) activated.";
     };
 
@@ -1018,22 +1110,13 @@
     document.getElementById("playBtn").onclick = () => (isPlaying ? pauseMix() : playMix());
     document.getElementById("stopBtn").onclick = stopMix;
     document.getElementById("exportWavBtn").onclick = exportMixToWav;
-    document.getElementById("loadDemoBtn").onclick = () => {
-      const gate = canProcessTrack();
-      if (!gate.ok) return openUpgradeWithReason(gate.reason);
-      generateDemoBuffers();
-      syncVocalCutState();
-      recordTrackUsage();
-    };
     document.getElementById("audioFileInput").onchange = (e) => {
       if (e.target.files && e.target.files[0]) loadAudioFile(e.target.files[0]);
     };
     document.getElementById("vocalCutBtn").onclick = () => {
-      if (getMaxDuration() <= 0) {
-        const gate = canProcessTrack();
-        if (!gate.ok) return openUpgradeWithReason(gate.reason);
-        generateDemoBuffers();
-        recordTrackUsage();
+      if (!uploadedOriginalBuffer) {
+        document.getElementById("statusText").textContent = "Upload an audio file first";
+        return;
       }
       vocalCutEnabled = !vocalCutEnabled;
       syncVocalCutState();
@@ -1054,7 +1137,7 @@
       if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(val, audioCtx.currentTime, 0.015);
     };
 
-    renderAccountUI();
+    syncScreenState();
     renderTracksUI();
     drawLoop();
   </script>
