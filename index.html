@@ -519,7 +519,9 @@
 
             <div class="row">
               <button id="vocalCutBtn">Vocal Cut: ON</button>
-              <span class="muted" id="trackTitleLabel">No YouTube track loaded</span>
+              <button id="loadAudioFileBtn">Load Audio File</button>
+              <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
+              <span class="muted" id="trackTitleLabel">No track loaded</span>
             </div>
           </div>
         </section>
@@ -532,7 +534,7 @@
 
           <div class="vis-wrap">
             <canvas id="visualizer" width="600" height="110"></canvas>
-            <div class="vis-hint" id="visHint">Paste a YouTube link and click Remove Vocal</div>
+            <div class="vis-hint" id="visHint">Load an audio file or paste a YouTube link</div>
           </div>
 
           <div class="controls-row">
@@ -859,9 +861,7 @@
 
       const dur = getMaxDuration();
       if (dur <= 0) {
-        document.getElementById("statusText").textContent = ytLoadedId
-          ? "YouTube video ready below (direct audio stream not provided)"
-          : "Paste a YouTube link and click Remove Vocal";
+        document.getElementById("statusText").textContent = "Load an audio file to play in mixer";
         return;
       }
 
@@ -885,7 +885,7 @@
       isPlaying = true;
       document.getElementById("visHint").style.display = "none";
       document.getElementById("playBtn").textContent = "Pause";
-      document.getElementById("statusText").textContent = vocalCutEnabled ? "Playing Vocal Removed Mix" : "Playing Original Mix";
+      document.getElementById("statusText").textContent = vocalCutEnabled ? "Playing Vocal Cut Mix" : "Playing Mix";
     }
 
     function pauseMix() {
@@ -954,11 +954,24 @@
       }
     }
 
+    async function loadAudioBufferIntoMixer(arrayBuffer, titleText) {
+      initAudio();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      stopMix();
+      rawAudioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+      instrumentalBuffer = makeCenterVocalCutBuffer(rawAudioBuffer);
+      document.getElementById("trackTitleLabel").textContent = titleText || "Audio Loaded";
+      applyVocalCutMode();
+      document.getElementById("visHint").style.display = "none";
+      document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
+      document.getElementById("statusText").textContent = "Loaded into Mixer";
+      await playMix();
+    }
+
     async function decodeUrlToBuffer(url) {
       const res = await fetch(url);
-      if (!res.ok) throw new Error(`Failed to fetch stem audio (${res.status})`);
-      const ab = await res.arrayBuffer();
-      return await audioCtx.decodeAudioData(ab);
+      if (!res.ok) throw new Error("Audio fetch failed");
+      return await res.arrayBuffer();
     }
 
     async function removeVocalFromYouTube() {
@@ -981,13 +994,9 @@
 
       const btn = document.getElementById("removeVocalYtBtn");
       btn.disabled = true;
-      stopMix();
-      document.getElementById("statusText").textContent = "Processing...";
+      document.getElementById("statusText").textContent = "Loading...";
 
       try {
-        initAudio();
-        if (audioCtx.state === "suspended") await audioCtx.resume();
-
         const res = await fetch(REMOVE_VOCAL_API, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -995,52 +1004,48 @@
         });
 
         const ct = res.headers.get("content-type") || "";
-        rawAudioBuffer = null;
-        instrumentalBuffer = null;
+        let loadedDirect = false;
 
         if (res.ok && ct.includes("application/json")) {
           const data = await res.json();
-          if (data.title) {
-            document.getElementById("trackTitleLabel").textContent = data.title;
-          }
-          if (data.vocalUrl) {
-            rawAudioBuffer = await decodeUrlToBuffer(data.vocalUrl);
-          } else if (data.audioUrl || data.url) {
-            const candidateUrl = data.audioUrl || data.url;
-            if (!candidateUrl.includes("youtube.com") && !candidateUrl.includes("youtu.be")) {
-              rawAudioBuffer = await decodeUrlToBuffer(candidateUrl);
-            }
-          }
-          if (data.instrumentalUrl) {
-            instrumentalBuffer = await decodeUrlToBuffer(data.instrumentalUrl);
-          } else if (rawAudioBuffer) {
-            instrumentalBuffer = makeCenterVocalCutBuffer(rawAudioBuffer);
+          if (data.title) document.getElementById("trackTitleLabel").textContent = data.title;
+          const srcUrl = data.vocalUrl || data.audioUrl || data.url;
+          if (srcUrl && !srcUrl.includes("youtube.com") && !srcUrl.includes("youtu.be")) {
+            const ab = await decodeUrlToBuffer(srcUrl);
+            await loadAudioBufferIntoMixer(ab, data.title || `YouTube (${vid})`);
+            loadedDirect = true;
           }
         } else if (res.ok && !ct.includes("text/html")) {
           const ab = await res.arrayBuffer();
-          rawAudioBuffer = await audioCtx.decodeAudioData(ab);
-          instrumentalBuffer = makeCenterVocalCutBuffer(rawAudioBuffer);
+          await loadAudioBufferIntoMixer(ab, `YouTube (${vid})`);
+          loadedDirect = true;
         }
 
         recordTrackUsage();
-        applyVocalCutMode();
-
-        if (instrumentalBuffer || rawAudioBuffer) {
-          document.getElementById("visHint").style.display = "none";
-          document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
-          document.getElementById("statusText").textContent = "Vocal Cut Ready";
-          await playMix();
-        } else {
-          document.getElementById("visHint").textContent = "YouTube player ready • Vocal Cut: " + (vocalCutEnabled ? "ON" : "OFF");
-          document.getElementById("statusText").textContent = "Ready (YouTube Preview)";
+        if (!loadedDirect) {
+          document.getElementById("statusText").textContent = "YouTube Preview Ready";
         }
       } catch (_) {
-        document.getElementById("visHint").textContent = "YouTube player ready • Vocal Cut: " + (vocalCutEnabled ? "ON" : "OFF");
-        document.getElementById("statusText").textContent = "Ready (YouTube Preview)";
+        document.getElementById("statusText").textContent = "YouTube Preview Ready";
       } finally {
         btn.disabled = false;
       }
     }
+
+    document.getElementById("loadAudioFileBtn").onclick = () => {
+      document.getElementById("audioFileInput").click();
+    };
+
+    document.getElementById("audioFileInput").onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const gate = canProcessTrack();
+      if (!gate.ok) return openUpgradeWithReason(gate.reason);
+      const ab = await file.arrayBuffer();
+      recordTrackUsage();
+      await loadAudioBufferIntoMixer(ab, file.name);
+      e.target.value = "";
+    };
 
     async function exportMixToWav() {
       const dur = getMaxDuration();
@@ -1095,7 +1100,7 @@
       const url = URL.createObjectURL(wavBlob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "NovaStem_YouTube_NoVocal.wav";
+      a.download = "NovaStem_Mix.wav";
       a.click();
       URL.revokeObjectURL(url);
     }
@@ -1277,9 +1282,6 @@
     document.getElementById("vocalCutBtn").onclick = () => {
       vocalCutEnabled = !vocalCutEnabled;
       applyVocalCutMode();
-      if (ytLoadedId && !instrumentalBuffer && !rawAudioBuffer) {
-        document.getElementById("visHint").textContent = "YouTube player ready • Vocal Cut: " + (vocalCutEnabled ? "ON" : "OFF");
-      }
       document.getElementById("statusText").textContent = vocalCutEnabled ? "Vocal Cut ON" : "Vocal Cut OFF";
     };
     document.getElementById("speedSlider").oninput = (e) => {
