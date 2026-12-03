@@ -79,7 +79,6 @@
     }
 
     input[type="text"],
-    input[type="url"],
     input[type="password"] {
       width: 100%;
       background: var(--bg);
@@ -181,11 +180,6 @@
       align-items: center;
     }
 
-    .grow {
-      flex: 1;
-      min-width: 180px;
-    }
-
     .msg {
       font-size: 12px;
       color: #fcd34d;
@@ -248,6 +242,11 @@
       gap: 14px;
     }
 
+    .card.drag-over {
+      border-color: var(--power-blue);
+      background: #172030;
+    }
+
     .card-head {
       display: flex;
       justify-content: space-between;
@@ -263,6 +262,16 @@
     .stack {
       display: grid;
       gap: 10px;
+    }
+
+    .drop-hint {
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--bg);
     }
 
     .vis-wrap {
@@ -484,21 +493,18 @@
 
     <main>
       <div class="top-grid">
-        <section class="card">
+        <section class="card" id="loaderCard">
           <div class="card-head">
             <h2>Vocal Remover &amp; Audio Loader</h2>
-            <span class="muted" id="statusText">Load audio file or paste direct Audio URL</span>
+            <span class="muted" id="statusText">Load an MP3 / audio file to mix</span>
           </div>
 
           <div class="stack">
-            <div class="row">
-              <input class="grow" id="mediaUrlInput" type="url" placeholder="Paste direct Audio URL (.mp3 / .wav / .ogg)..." />
-              <button class="primary" id="removeVocalBtn">Load URL</button>
-            </div>
+            <div class="drop-hint">Drag &amp; drop MP3 / WAV / OGG file here, or click Load Audio File</div>
 
             <div class="row">
+              <button class="primary" id="loadAudioFileBtn">Load Audio File</button>
               <button id="vocalCutBtn">Vocal Cut: ON</button>
-              <button id="loadAudioFileBtn">Load Audio File</button>
               <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
               <span class="muted" id="trackTitleLabel">No track loaded</span>
             </div>
@@ -513,7 +519,7 @@
 
           <div class="vis-wrap">
             <canvas id="visualizer" width="600" height="110"></canvas>
-            <div class="vis-hint" id="visHint">Load an MP3 / audio file or direct audio URL</div>
+            <div class="vis-hint" id="visHint">Load an MP3 / audio file to start mixing</div>
           </div>
 
           <div class="controls-row">
@@ -826,7 +832,7 @@
 
       const dur = getMaxDuration();
       if (dur <= 0) {
-        document.getElementById("statusText").textContent = "Load an MP3 / audio file or direct audio URL first";
+        document.getElementById("statusText").textContent = "Load an MP3 / audio file first";
         return;
       }
 
@@ -912,13 +918,6 @@
       }
     }
 
-    async function fetchAndDecodeAudio(url) {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`Audio fetch failed (${res.status})`);
-      const ab = await res.arrayBuffer();
-      return await audioCtx.decodeAudioData(ab);
-    }
-
     async function loadAudioBufferIntoMixer(arrayBuffer, titleText) {
       initAudio();
       if (audioCtx.state === "suspended") await audioCtx.resume();
@@ -933,40 +932,13 @@
       await playMix();
     }
 
-    async function loadAudioUrl() {
-      const rawUrl = document.getElementById("mediaUrlInput").value.trim();
-      if (!rawUrl) {
-        document.getElementById("statusText").textContent = "Paste a direct audio URL (.mp3 / .wav / .ogg)";
-        return;
-      }
-
+    async function handleSelectedFile(file) {
+      if (!file) return;
       const gate = canProcessTrack();
       if (!gate.ok) return openUpgradeWithReason(gate.reason);
-
-      const btn = document.getElementById("removeVocalBtn");
-      btn.disabled = true;
-      document.getElementById("statusText").textContent = "Loading audio...";
-
-      try {
-        initAudio();
-        if (audioCtx.state === "suspended") await audioCtx.resume();
-        const buf = await fetchAndDecodeAudio(rawUrl);
-        stopMix();
-        vocalBuffer = buf;
-        instrumentalBuffer = makeCenterVocalCutBuffer(buf);
-        const fileName = decodeURIComponent(rawUrl.split("/").pop().split("?")[0] || "Audio URL");
-        document.getElementById("trackTitleLabel").textContent = fileName;
-        recordTrackUsage();
-        applyVocalCutMode();
-        document.getElementById("visHint").style.display = "none";
-        document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
-        document.getElementById("statusText").textContent = "Loaded Audio URL";
-        await playMix();
-      } catch (err) {
-        document.getElementById("statusText").textContent = err.message || "Could not load audio URL";
-      } finally {
-        btn.disabled = false;
-      }
+      const ab = await file.arrayBuffer();
+      recordTrackUsage();
+      await loadAudioBufferIntoMixer(ab, file.name);
     }
 
     document.getElementById("loadAudioFileBtn").onclick = () => {
@@ -975,14 +947,24 @@
 
     document.getElementById("audioFileInput").onchange = async (e) => {
       const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const gate = canProcessTrack();
-      if (!gate.ok) return openUpgradeWithReason(gate.reason);
-      const ab = await file.arrayBuffer();
-      recordTrackUsage();
-      await loadAudioBufferIntoMixer(ab, file.name);
+      await handleSelectedFile(file);
       e.target.value = "";
     };
+
+    const loaderCard = document.getElementById("loaderCard");
+    loaderCard.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      loaderCard.classList.add("drag-over");
+    });
+    loaderCard.addEventListener("dragleave", () => {
+      loaderCard.classList.remove("drag-over");
+    });
+    loaderCard.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      loaderCard.classList.remove("drag-over");
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) await handleSelectedFile(file);
+    });
 
     async function exportMixToWav() {
       const dur = getMaxDuration();
@@ -1208,10 +1190,6 @@
       document.getElementById("upgradeMsg").textContent = "Pro ($10/mo) activated.";
     };
 
-    document.getElementById("removeVocalBtn").onclick = loadAudioUrl;
-    document.getElementById("mediaUrlInput").onkeydown = (e) => {
-      if (e.key === "Enter") loadAudioUrl();
-    };
     document.getElementById("playBtn").onclick = () => (isPlaying ? pauseMix() : playMix());
     document.getElementById("stopBtn").onclick = stopMix;
     document.getElementById("exportWavBtn").onclick = exportMixToWav;
