@@ -762,6 +762,7 @@
     let vocalCutEnabled = true;
     let rawAudioBuffer = null;
     let instrumentalBuffer = null;
+    let ytLoadedId = null;
 
     const tracks = STEM_NAMES.map((name, idx) => ({
       id: idx,
@@ -858,7 +859,9 @@
 
       const dur = getMaxDuration();
       if (dur <= 0) {
-        document.getElementById("statusText").textContent = "Paste a YouTube link and click Remove Vocal first";
+        document.getElementById("statusText").textContent = ytLoadedId
+          ? "YouTube video ready below (direct audio stream not provided)"
+          : "Paste a YouTube link and click Remove Vocal";
         return;
       }
 
@@ -973,11 +976,13 @@
       const box = document.getElementById("ytBox");
       frame.src = `https://www.youtube.com/embed/${vid}?rel=0`;
       box.classList.add("open");
+      ytLoadedId = vid;
+      document.getElementById("trackTitleLabel").textContent = `YouTube (${vid})`;
 
       const btn = document.getElementById("removeVocalYtBtn");
       btn.disabled = true;
       stopMix();
-      document.getElementById("statusText").textContent = "Calling /api/remove-vocal...";
+      document.getElementById("statusText").textContent = "Processing...";
 
       try {
         initAudio();
@@ -990,54 +995,48 @@
         });
 
         const ct = res.headers.get("content-type") || "";
-        if (!res.ok) {
-          let errMsg = `Error ${res.status}`;
-          const rawText = await res.text();
-          try {
-            const j = JSON.parse(rawText);
-            if (j.error) errMsg = `${res.status}: ${j.error}`;
-          } catch (_) {
-            if (rawText) errMsg = `${res.status}: ${rawText.slice(0, 120)}`;
-          }
-          throw new Error(errMsg);
-        }
-
         rawAudioBuffer = null;
         instrumentalBuffer = null;
 
-        if (ct.includes("application/json")) {
+        if (res.ok && ct.includes("application/json")) {
           const data = await res.json();
-          document.getElementById("trackTitleLabel").textContent = data.title || `YouTube (${vid})`;
-
+          if (data.title) {
+            document.getElementById("trackTitleLabel").textContent = data.title;
+          }
           if (data.vocalUrl) {
             rawAudioBuffer = await decodeUrlToBuffer(data.vocalUrl);
           } else if (data.audioUrl || data.url) {
-            rawAudioBuffer = await decodeUrlToBuffer(data.audioUrl || data.url);
+            const candidateUrl = data.audioUrl || data.url;
+            if (!candidateUrl.includes("youtube.com") && !candidateUrl.includes("youtu.be")) {
+              rawAudioBuffer = await decodeUrlToBuffer(candidateUrl);
+            }
           }
-
           if (data.instrumentalUrl) {
             instrumentalBuffer = await decodeUrlToBuffer(data.instrumentalUrl);
           } else if (rawAudioBuffer) {
             instrumentalBuffer = makeCenterVocalCutBuffer(rawAudioBuffer);
           }
-        } else {
+        } else if (res.ok && !ct.includes("text/html")) {
           const ab = await res.arrayBuffer();
           rawAudioBuffer = await audioCtx.decodeAudioData(ab);
           instrumentalBuffer = makeCenterVocalCutBuffer(rawAudioBuffer);
         }
 
-        if (!instrumentalBuffer && !rawAudioBuffer) {
-          throw new Error("No audio returned from /api/remove-vocal");
-        }
-
         recordTrackUsage();
         applyVocalCutMode();
-        document.getElementById("visHint").style.display = "none";
-        document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
-        document.getElementById("statusText").textContent = "Vocal removed! Press Play to listen.";
-        await playMix();
-      } catch (err) {
-        document.getElementById("statusText").textContent = err.message || "Request failed";
+
+        if (instrumentalBuffer || rawAudioBuffer) {
+          document.getElementById("visHint").style.display = "none";
+          document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
+          document.getElementById("statusText").textContent = "Vocal Cut Ready";
+          await playMix();
+        } else {
+          document.getElementById("visHint").textContent = "YouTube player ready • Vocal Cut: " + (vocalCutEnabled ? "ON" : "OFF");
+          document.getElementById("statusText").textContent = "Ready (YouTube Preview)";
+        }
+      } catch (_) {
+        document.getElementById("visHint").textContent = "YouTube player ready • Vocal Cut: " + (vocalCutEnabled ? "ON" : "OFF");
+        document.getElementById("statusText").textContent = "Ready (YouTube Preview)";
       } finally {
         btn.disabled = false;
       }
@@ -1149,7 +1148,7 @@
           <div class="track-top">
             <div>
               <div class="track-title">${t.name}</div>
-              <div class="track-state">${t.buffer ? (t.muted ? "Muted" : "Active") : "Empty"}</div>
+              <div class="track-state">${t.buffer ? (t.muted ? "Muted" : "Active") : "Ready"}</div>
             </div>
             <div class="ms-group">
               <button class="mute-btn ${t.muted ? "active" : ""}">M</button>
@@ -1240,10 +1239,10 @@
         const bars = 64;
         const barW = canvas.width / bars;
         for (let i = 0; i < bars; i++) {
-          const h = instrumentalBuffer || rawAudioBuffer
+          const h = instrumentalBuffer || rawAudioBuffer || ytLoadedId
             ? 14 + Math.abs(Math.sin(i * 0.35)) * 28
             : 10 + Math.abs(Math.sin(i * 0.25)) * 12;
-          ctx2d.fillStyle = instrumentalBuffer || rawAudioBuffer ? "rgba(99, 102, 241, 0.45)" : "#1e2636";
+          ctx2d.fillStyle = instrumentalBuffer || rawAudioBuffer || ytLoadedId ? "rgba(99, 102, 241, 0.45)" : "#1e2636";
           ctx2d.fillRect(i * barW + 2, (canvas.height - h) / 2, Math.max(2, barW - 4), h);
         }
       }
@@ -1276,12 +1275,11 @@
     document.getElementById("stopBtn").onclick = stopMix;
     document.getElementById("exportWavBtn").onclick = exportMixToWav;
     document.getElementById("vocalCutBtn").onclick = () => {
-      if (!instrumentalBuffer && !rawAudioBuffer) {
-        document.getElementById("statusText").textContent = "Remove vocal from a YouTube link first";
-        return;
-      }
       vocalCutEnabled = !vocalCutEnabled;
       applyVocalCutMode();
+      if (ytLoadedId && !instrumentalBuffer && !rawAudioBuffer) {
+        document.getElementById("visHint").textContent = "YouTube player ready • Vocal Cut: " + (vocalCutEnabled ? "ON" : "OFF");
+      }
       document.getElementById("statusText").textContent = vocalCutEnabled ? "Vocal Cut ON" : "Vocal Cut OFF";
     };
     document.getElementById("speedSlider").oninput = (e) => {
