@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NovaStem — Rising Star Music Studio</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #131822;
+      --panel-2: #1a2130;
+      --border: #273145;
+      --text: #eef2f8;
+      --muted: #93a1b8;
+      --accent: #6c8cff;
+      --accent-2: #22d3ee;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #162036 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      transition: all 0.15s ease;
+    }
+    button:hover { border-color: var(--accent); background: #222c40; }
+    button.primary {
+      background: linear-gradient(135deg, var(--accent), #4f46e5);
+      border-color: transparent;
+      font-weight: 600;
+    }
+    button.primary:hover { filter: brightness(1.08); }
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.danger { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+
+    input, select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(19, 24, 34, 0.85);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-badge {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid; place-items: center; font-weight: 800; color: #08101d;
+    }
+    .brand h1 { font-size: 18px; letter-spacing: 0.3px; }
+    .brand span { font-size: 11px; color: var(--muted); display: block; }
+
+    .status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.pro { border-color: rgba(34, 197, 94, 0.5); color: #86efac; background: rgba(34, 197, 94, 0.12); }
+    .pill.warn { border-color: rgba(245, 158, 11, 0.5); color: #fcd34d; background: rgba(245, 158, 11, 0.12); }
+
+    /* Main Layout */
+    main { max-width: 1280px; margin: 0 auto; padding: 20px; display: grid; gap: 18px; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #dbe6f8;
+    }
+
+    .grid-top {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 900px) {
+      .grid-top { grid-template-columns: 1fr; }
+    }
+
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .grow { flex: 1; min-width: 180px; }
+
+    /* Visualizer & Transport */
+    canvas {
+      width: 100%;
+      height: 110px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: block;
+    }
+
+    .transport {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .slider-group { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    input[type="range"] { width: 95px; accent-color: var(--accent); cursor: pointer; }
+
+    /* 4-Track Mixer */
+    .tracks-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 1050px) { .tracks-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .tracks-grid { grid-template-columns: 1fr; } }
+
+    .track {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .track-head { display: flex; justify-content: space-between; align-items: center; }
+    .track-name { font-weight: 700; font-size: 14px; }
+    .track-btns { display: flex; gap: 6px; }
+    .track-btns button { padding: 4px 8px; font-size: 11px; }
+
+    .control-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .eq-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--bg);
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .eq-item { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+    .eq-item input[type="range"] { width: 100%; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 14, 0.78);
+      backdrop-filter: blur(5px);
+      display: none;
+      place-items: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: grid;
+      gap: 12px;
+    }
+    .modal h2 { font-size: 18px; }
+    .modal p { font-size: 13px; color: var(--muted); }
+    .field { display: grid; gap: 4px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    .msg { font-size: 12px; min-height: 16px; color: #fcd34d; }
+    .note { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-badge">NS</div>
+      <div>
+        <h1>NovaStem</h1>
+        <span>Rising Star Music Studio • Stem Separator &amp; Mixer</span>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <span class="pill" id="accessPill">Trial: 3 days left • 0/5 tracks</span>
+      <span class="pill" id="userPill">Guest</span>
+      <button id="openLoginBtn">Sign In</button>
+      <button class="primary" id="openUpgradeBtn">Pro ($10/mo)</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="grid-top">
+      <!-- Audio Input & Stem Separation -->
+      <section class="card">
+        <div class="card-title">
+          <span>1. Audio Source &amp; Stem Separation</span>
+          <span class="note" id="backendStatus">Backend: Ready (Demucs API Hook)</span>
+        </div>
+
+        <div class="row" style="margin-bottom: 10px;">
+          <input class="grow" id="ytUrlInput" type="url" placeholder="Paste YouTube URL (e.g. https://youtu.be/...)" />
+          <button class="primary" id="separateYtBtn">Separate YouTube</button>
+        </div>
+
+        <div class="row" style="margin-bottom: 10px;">
+          <input class="grow" id="audioFileInput" type="file" accept="audio/*" />
+          <button id="loadDemoBtn">Load Demo Stems</button>
+          <button id="vocalCutBtn">Local Vocal Remover: OFF</button>
+        </div>
+
+        <div class="row">
+          <input class="grow" id="apiEndpointInput" type="text" placeholder="Optional Backend URL (e.g. http://localhost:8000/separate)" />
+        </div>
+        <p class="note" style="margin-top: 8px;">
+          Tip: Click <strong>Load Demo Stems</strong> to test immediately without an external backend, or connect your Python/Demucs endpoint above.
+        </p>
+      </section>
+
+      <!-- Master Transport & Visualizer -->
+      <section class="card">
+        <div class="card-title">
+          <span>2. Master Transport &amp; Export</span>
+          <span class="note" id="timeDisplay">00:00 / 00:00</span>
+        </div>
+
+        <canvas id="visualizer" width="600" height="110"></canvas>
+
+        <div class="transport">
+          <div class="row">
+            <button class="primary" id="playBtn">Play</button>
+            <button id="stopBtn">Stop</button>
+            <button id="exportWavBtn">Export Mix (.WAV)</button>
+          </div>
+
+          <div class="row">
+            <div class="slider-group">
+              <span>Speed</span>
+              <input id="speedSlider" type="range" min="0.6" max="1.4" step="0.02" value="1" />
+              <span id="speedVal">1.00x</span>
+            </div>
+            <div class="slider-group">
+              <span>Master</span>
+              <input id="masterVolSlider" type="range" min="0" max="1.5" step="0.02" value="0.9" />
+              <span id="masterVolVal">90%</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 4-Track Mixer -->
+    <section class="card">
+      <div class="card-title">
+        <span>3. 4-Track Studio Mixer</span>
+        <span class="note">EQ • Pan • Volume • Mute / Solo</span>
+      </div>
+      <div class="tracks-grid" id="tracksContainer"></div>
+    </section>
+  </main>
+
+  <!-- Standard Login Modal -->
+  <div class="modal-backdrop" id="loginModal">
+    <div class="modal">
+      <div class="row" style="justify-content: space-between;">
+        <h2>Sign In to NovaStem</h2>
+        <button id="closeLoginBtn">✕</button>
+      </div>
+      <p>Sign in with your studio or user account. Admin credentials grant unlimited free access.</p>
+
+      <div class="field">
+        <label for="loginUser">Username or Email</label>
+        <input id="loginUser" type="text" placeholder="Enter username or email" autocomplete="username" />
+      </div>
+      <div class="field">
+        <label for="loginPass">Password</label>
+        <input id="loginPass" type="password" placeholder="Enter password" autocomplete="current-password" />
+      </div>
+
+      <div class="msg" id="loginMsg"></div>
+      <div class="row" style="justify-content: flex-end;">
+        <button id="logoutBtn" class="danger" style="display:none;">Sign Out</button>
+        <button class="primary" id="submitLoginBtn">Sign In</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Upgrade / Paywall Modal -->
+  <div class="modal-backdrop" id="upgradeModal">
+    <div class="modal">
+      <div class="row" style="justify-content: space-between;">
+        <h2>NovaStem Pro — $10 / month</h2>
+        <button id="closeUpgradeBtn">✕</button>
+      </div>
+      <p>
+        Public tier includes a <strong>3-day free trial</strong> and up to <strong>5 processed tracks</strong>.
+        Upgrade to Pro for unlimited stem separations, mixing, and WAV exports.
+      </p>
+      <div class="pill" id="modalUsageSummary">Current status: Checking...</div>
+      <div class="msg" id="upgradeMsg"></div>
+      <div class="row" style="justify-content: flex-end;">
+        <button id="simulateCheckoutBtn" class="primary">Subscribe ($10/mo)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- State & Access Control ---
+    const STORAGE_KEY = "novastem_state_v1";
+    const TRIAL_DAYS = 3;
+    const FREE_TRACK_LIMIT = 5;
+
+    function loadState() {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved) return saved;
+      const fresh = {
+        trialStart: Date.now(),
+        tracksUsed: 0,
+        user: null, // { username, role: 'admin' | 'member' }
+        isPro: false,
+        backendUrl: ""
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+      return fresh;
+    }
+
+    let state = loadState();
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      renderAccessUI();
+    }
+
+    function getTrialDaysLeft() {
+      const elapsedDays = (Date.now() - state.trialStart) / (1000 * 60 * 60 * 24);
+      return Math.max(0, Math.ceil(TRIAL_DAYS - elapsedDays));
+    }
+
+    function hasUnlimitedAccess() {
+      if (state.user && state.user.role === "admin") return true;
+      return Boolean(state.isPro);
+    }
+
+    function canProcessTrack() {
+      if (hasUnlimitedAccess()) return { ok: true };
+      const daysLeft = getTrialDaysLeft();
+      if (daysLeft <= 0) {
+        return { ok: false, reason: "Your 3-day free trial has ended. Upgrade to NovaStem Pro ($10/mo) or sign in with an Admin account." };
+      }
+      if (state.tracksUsed >= FREE_TRACK_LIMIT) {
+        return { ok: false, reason: `You have reached the ${FREE_TRACK_LIMIT}-track free limit. Upgrade to NovaStem Pro ($10/mo) to continue.` };
+      }
+      return { ok: true };
+    }
+
+    function recordTrackUsage() {
+      if (hasUnlimitedAccess()) return;
+      state.tracksUsed += 1;
+      saveState();
+    }
+
+    function renderAccessUI() {
+      const accessPill = document.getElementById("accessPill");
+      const userPill = document.getElementById("userPill");
+      const logoutBtn = document.getElementById("logoutBtn");
+      const summary = document.getElementById("modalUsageSummary");
+
+      if (state.user && state.user.role === "admin") {
+        accessPill.textContent = "Admin Access: Unlimited";
+        accessPill.className = "pill pro";
+        userPill.textContent = `Admin (${state.user.username})`;
+        logoutBtn.style.display = "inline-block";
+        summary.textContent = "Active: Unlimited Admin Access ($0)";
+        return;
+      }
+
+      if (state.isPro) {
+        accessPill.textContent = "NovaStem Pro ($10/mo) • Unlimited";
+        accessPill.className = "pill pro";
+        userPill.textContent = state.user ? state.user.username : "Pro Member";
+        logoutBtn.style.display = state.user ? "inline-block" : "none";
+        summary.textContent = "Active: NovaStem Pro ($10/month)";
+        return;
+      }
+
+      const daysLeft = getTrialDaysLeft();
+      accessPill.textContent = `Trial: ${daysLeft}d left • ${state.tracksUsed}/${FREE_TRACK_LIMIT} tracks`;
+      accessPill.className = daysLeft > 0 ? "pill warn" : "pill";
+      userPill.textContent = state.user ? state.user.username : "Guest";
+      logoutBtn.style.display = state.user ? "inline-block" : "none";
+      summary.textContent = `Trial: ${daysLeft} day(s) left • Used ${state.tracksUsed} of ${FREE_TRACK_LIMIT} free tracks`;
+    }
+
+    // --- Web Audio 4-Track Mixer ---
+    const STEM_NAMES = ["Vocals", "Drums", "Bass", "Other"];
+    let audioCtx = null;
+    let masterGain = null;
+    let analyser = null;
+    let isPlaying = false;
+    let startTime = 0;
+    let pauseOffset = 0;
+    let vocalCutEnabled = false;
+
+    const tracks = STEM_NAMES.map((name, idx) => ({
+      id: idx,
+      name,
+      buffer: null,
+      source: null,
+      gainNode: null,
+      panNode: null,
+      lowEq: null,
+      midEq: null,
+      highEq: null,
+      volume: idx === 0 ? 1.0 : 0.85,
+      pan: 0,
+      low: 0,
+      mid: 0,
+      high: 0,
+      muted: false,
+      solo: false
+    }));
+
+    function initAudio() {
+      if (audioCtx) return;
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContextClass();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = parseFloat(document.getElementById("masterVolSlider").value);
+
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+
+      masterGain.connect(analyser);
+      analyser.connect(audioCtx.destination);
+
+      tracks.forEach((t) => {
+        t.gainNode = audioCtx.createGain();
+        t.panNode = audioCtx.createStereoPanner();
+
+        t.lowEq = audioCtx.createBiquadFilter();
+        t.lowEq.type = "lowshelf";
+        t.lowEq.frequency.value = 180;
+
+        t.midEq = audioCtx.createBiquadFilter();
+        t.midEq.type = "peaking";
+        t.midEq.frequency.value = 1000;
+        t.midEq.Q.value = 1.0;
+
+        t.highEq = audioCtx.createBiquadFilter();
+        t.highEq.type = "highshelf";
+        t.highEq.frequency.value = 4200;
+
+        t.lowEq.connect(t.midEq);
+        t.midEq.connect(t.highEq);
+        t.highEq.connect(t.panNode);
+        t.panNode.connect(t.gainNode);
+        t.gainNode.connect(masterGain);
+
+        applyTrackParams(t);
+      });
+    }
+
+    function applyTrackParams(t) {
+      if (!audioCtx) return;
+      const anySolo = tracks.some((tr) => tr.solo);
+      const audible = !t.muted && (!anySolo || t.solo);
+      t.gainNode.gain.setTargetAtTime(audible ? t.volume : 0, audioCtx.currentTime, 0.015);
+      t.panNode.pan.setTargetAtTime(t.pan, audioCtx.currentTime, 0.015);
+      t.lowEq.gain.setTargetAtTime(t.low, audioCtx.currentTime, 0.015);
+      t.midEq.gain.setTargetAtTime(t.mid, audioCtx.currentTime, 0.015);
+      t.highEq.gain.setTargetAtTime(t.high, audioCtx.currentTime, 0.015);
+    }
+
+    function refreshAllTracks() {
+      tracks.forEach(applyTrackParams);
+    }
+
+    function getMaxDuration() {
+      return Math.max(0, ...tracks.map((t) => (t.buffer ? t.buffer.duration : 0)));
+    }
+
+    function stopSources() {
+      tracks.forEach((t) => {
+        if (t.source) {
+          try { t.source.stop(); } catch (_) {}
+          t.source.disconnect();
+          t.source = null;
+        }
+      });
+    }
+
+    function playMix() {
+      initAudio();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const dur = getMaxDuration();
+      if (dur <= 0) return;
+
+      stopSources();
+      const speed = parseFloat(document.getElementById("speedSlider").value);
+      const offset = pauseOffset % dur;
+
+      tracks.forEach((t) => {
+        if (!t.buffer) return;
+        const src = audioCtx.createBufferSource();
+        src.buffer = t.buffer;
+        src.playbackRate.value = speed;
+        src.connect(t.lowEq);
+        src.start(0, offset);
+        t.source = src;
+      });
+
+      startTime = audioCtx.currentTime - offset / speed;
+      isPlaying = true;
+      document.getElementById("playBtn").textContent = "Pause";
+    }
+
+    function pauseMix() {
+      if (!isPlaying || !audioCtx) return;
+      const speed = parseFloat(document.getElementById("speedSlider").value);
+      pauseOffset = (audioCtx.currentTime - startTime) * speed;
+      stopSources();
+      isPlaying = false;
+      document.getElementById("playBtn").textContent = "Play";
+    }
+
+    function stopMix() {
+      stopSources();
+      isPlaying = false;
+      pauseOffset = 0;
+      document.getElementById("playBtn").textContent = "Play";
+      document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
+    }
+
+    function fmtTime(sec) {
+      if (!isFinite(sec) || sec < 0) sec = 0;
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    // --- Synthesized Demo Stems & Local Center-Channel Vocal Cut ---
+    function generateDemoBuffers() {
+      initAudio();
+      const sr = audioCtx.sampleRate;
+      const length = sr * 6; // 6s loop
+      const bpm = 120;
+      const beatSec = 60 / bpm;
+
+      // 0: Vocals (warm synth melody)
+      const vocBuf = audioCtx.createBuffer(2, length, sr);
+      const notes = [261.63, 329.63, 392.0, 329.63, 293.66, 349.23, 440.0, 392.0];
+      for (let ch = 0; ch < 2; ch++) {
+        const d = vocBuf.getChannelData(ch);
+        for (let i = 0; i < length; i++) {
+          const t = i / sr;
+          const nIdx = Math.floor(t / (beatSec / 2)) % notes.length;
+          const localT = (t % (beatSec / 2)) / (beatSec / 2);
+          const env = Math.sin(Math.min(1, localT * 8) * Math.PI * 0.5) * (1 - localT * 0.4);
+          d[i] = Math.sin(2 * Math.PI * notes[nIdx] * t) * 0.22 * env;
+        }
+      }
+
+      // 1: Drums (kick + hi-hat)
+      const drmBuf = audioCtx.createBuffer(2, length, sr);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = drmBuf.getChannelData(ch);
+        for (let i = 0; i < length; i++) {
+          const t = i / sr;
+          const beatPos = (t % beatSec) / beatSec;
+          const kickEnv = Math.exp(-beatPos * 12);
+          const kickFreq = 55 + kickEnv * 90;
+          const kick = Math.sin(2 * Math.PI * kickFreq * beatPos) * kickEnv * 0.55;
+
+          const halfPos = (t % (beatSec * 0.5)) / (beatSec * 0.5);
+          const hatEnv = Math.exp(-halfPos * 28);
+          const noise = (Math.random() * 2 - 1) * hatEnv * 0.14;
+          d[i] = kick + noise;
+        }
+      }
+
+      // 2: Bass
+      const basBuf = audioCtx.createBuffer(2, length, sr);
+      const bassNotes = [65.41, 73.42, 87.31, 98.0];
+      for (let ch = 0; ch < 2; ch++) {
+        const d = basBuf.getChannelData(ch);
+        for (let i = 0; i < length; i++) {
+          const t = i / sr;
+          const bIdx = Math.floor(t / beatSec) % bassNotes.length;
+          const f = bassNotes[bIdx];
+          d[i] = (Math.sin(2 * Math.PI * f * t) * 0.7 + Math.sin(4 * Math.PI * f * t) * 0.25) * 0.35;
+        }
+      }
+
+      // 3: Other (pad chord)
+      const othBuf = audioCtx.createBuffer(2, length, sr);
+      const chord = [196.0, 246.94, 293.66];
+      for (let ch = 0; ch < 2; ch++) {
+        const d = othBuf.getChannelData(ch);
+        for (let i = 0; i < length; i++) {
+          const t = i / sr;
+          const panMod = ch === 0 ? 0.8 + 0.2 * Math.sin(t * 2) : 0.8 - 0.2 * Math.sin(t * 2);
+          let val = 0;
+          chord.forEach((freq) => { val += Math.sin(2 * Math.PI * freq * t); });
+          d[i] = (val / chord.length) * 0.18 * panMod;
+        }
+      }
+
+      tracks[0].buffer = vocBuf;
+      tracks[1].buffer = drmBuf;
+      tracks[2].buffer = basBuf;
+      tracks[3].buffer = othBuf;
+      stopMix();
+    }
+
+    function applyLocalVocalCutToBuffer(buf) {
+      if (!buf || buf.numberOfChannels < 2) return buf;
+      const out = audioCtx.createBuffer(2, buf.length, buf.sampleRate);
+      const lIn = buf.getChannelData(0);
+      const rIn = buf.getChannelData(1);
+      const lOut = out.getChannelData(0);
+      const rOut = out.getChannelData(1);
+      for (let i = 0; i < buf.length; i++) {
+        // Side signal (L - R) attenuates center-panned vocals
+        const side = 0.5 * (lIn[i] - rIn[i]);
+        lOut[i] = side;
+        rOut[i] = -side;
+      }
+      return out;
+    }
+
+    async function loadAudioFile(file) {
+      const gate = canProcessTrack();
+      if (!gate.ok) {
+        openUpgradeWithReason(gate.reason);
+        return;
+      }
+      initAudio();
+      const arrBuf = await file.arrayBuffer();
+      const decoded = await audioCtx.decodeAudioData(arrBuf);
+
+      // Put original/vocal-cut into Vocals & Other tracks as starter split
+      tracks[0].buffer = decoded;
+      tracks[3].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(decoded) : decoded;
+      tracks[1].buffer = null;
+      tracks[2].buffer = null;
+
+      recordTrackUsage();
+      stopMix();
+    }
+
+    async function separateYouTubeAudio() {
+      const gate = canProcessTrack();
+      if (!gate.ok) {
+        openUpgradeWithReason(gate.reason);
+        return;
+      }
+      const url = document.getElementById("ytUrlInput").value.trim();
+      if (!url) {
+        alert("Please paste a YouTube URL first.");
+        return;
+      }
+
+      const endpoint = document.getElementById("apiEndpointInput").value.trim() || state.backendUrl;
+      const statusEl = document.getElementById("backendStatus");
+
+      if (!endpoint) {
+        statusEl.textContent = "Backend: Demo stems loaded (no URL set)";
+        generateDemoBuffers();
+        recordTrackUsage();
+        return;
+      }
+
+      try {
+        statusEl.textContent = "Backend: Separating via Demucs...";
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ youtube_url: url })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        // Expects { vocals_url, drums_url, bass_url, other_url }
+        initAudio();
+        const keys = ["vocals_url", "drums_url", "bass_url", "other_url"];
+        for (let i = 0; i < 4; i++) {
+          if (data[keys[i]]) {
+            const r = await fetch(data[keys[i]]);
+            const ab = await r.arrayBuffer();
+            tracks[i].buffer = await audioCtx.decodeAudioData(ab);
+          }
+        }
+        recordTrackUsage();
+        stopMix();
+        statusEl.textContent = "Backend: Stems loaded!";
+      } catch (err) {
+        statusEl.textContent = "Backend: Error — loaded demo stems";
+        generateDemoBuffers();
+      }
+    }
+
+    // --- Offline WAV Export ---
+    async function exportMixToWav() {
+      const dur = getMaxDuration();
+      if (dur <= 0) {
+        alert("Load stems or audio before exporting.");
+        return;
+      }
+      const sr = 44100;
+      const speed = parseFloat(document.getElementById("speedSlider").value);
+      const renderedLength = Math.ceil((dur / speed) * sr);
+      const offline = new OfflineAudioContext(2, renderedLength, sr);
+
+      const offMaster = offline.createGain();
+      offMaster.gain.value = parseFloat(document.getElementById("masterVolSlider").value);
+      offMaster.connect(offline.destination);
+
+      const anySolo = tracks.some((t) => t.solo);
+      tracks.forEach((t) => {
+        if (!t.buffer) return;
+        const src = offline.createBufferSource();
+        src.buffer = t.buffer;
+        src.playbackRate.value = speed;
+
+        const g = offline.createGain();
+        const audible = !t.muted && (!anySolo || t.solo);
+        g.gain.value = audible ? t.volume : 0;
+
+        const pan = offline.createStereoPanner();
+        pan.pan.value = t.pan;
+
+        src.connect(pan);
+        pan.connect(g);
+        g.connect(offMaster);
+        src.start(0);
+      });
+
+      const rendered = await offline.startRendering();
+      const wavBlob = audioBufferToWavBlob(rendered);
+      const url = URL.createObjectURL(wavBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "NovaStem_Mix.wav";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function audioBufferToWavBlob(buffer) {
+      const numChannels = buffer.numberOfChannels;
+      const sampleRate = buffer.sampleRate;
+      const format = 1; // PCM
+      const bitDepth = 16;
+      const samples = buffer.length;
+      const blockAlign = numChannels * (bitDepth / 8);
+      const byteRate = sampleRate * blockAlign;
+      const dataSize = samples * blockAlign;
+      const totalSize = 44 + dataSize;
+
+      const view = new DataView(new ArrayBuffer(totalSize));
+      const writeStr = (off, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+      };
+
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, format, true);
+      view.setUint16(22, numChannels, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, byteRate, true);
+      view.setUint16(32, blockAlign, true);
+      view.setUint16(34, bitDepth, true);
+      writeStr(36, "data");
+      view.setUint32(40, dataSize, true);
+
+      let offset = 44;
+      for (let i = 0; i < samples; i++) {
+        for (let ch = 0; ch < numChannels; ch++) {
+          let s = Math.max(-1, Math.min(1, buffer.getChannelData(ch)[i]));
+          s = s < 0 ? s * 0x8000 : s * 0x7fff;
+          view.setInt16(offset, s, true);
+          offset += 2;
+        }
+      }
+      return new Blob([view], { type: "audio/wav" });
+    }
+
+    // --- Render 4-Track UI ---
+    function renderTracksUI() {
+      const container = document.getElementById("tracksContainer");
+      container.innerHTML = "";
+
+      tracks.forEach((t) => {
+        const el = document.createElement("div");
+        el.className = "track";
+        el.innerHTML = `
+          <div class="track-head">
+            <span class="track-name">${t.name}</span>
+            <div class="track-btns">
+              <button class="mute-btn ${t.muted ? "active" : ""}">M</button>
+              <button class="solo-btn ${t.solo ? "active" : ""}">S</button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <span>Volume</span>
+            <span class="vol-lbl">${Math.round(t.volume * 100)}%</span>
+          </div>
+          <input class="vol-slider" type="range" min="0" max="1.5" step="0.02" value="${t.volume}" />
+
+          <div class="control-row">
+            <span>Pan</span>
+            <span class="pan-lbl">${t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.abs(Math.round(t.pan * 100))}` : `R${Math.round(t.pan * 100)}`}</span>
+          </div>
+          <input class="pan-slider" type="range" min="-1" max="1" step="0.05" value="${t.pan}" />
+
+          <div class="eq-grid">
+            <div class="eq-item">
+              <span>Low</span>
+              <input class="low-slider" type="range" min="-12" max="12" step="1" value="${t.low}" />
+            </div>
+            <div class="eq-item">
+              <span>Mid</span>
+              <input class="mid-slider" type="range" min="-12" max="12" step="1" value="${t.mid}" />
+            </div>
+            <div class="eq-item">
+              <span>High</span>
+              <input class="high-slider" type="range" min="-12" max="12" step="1" value="${t.high}" />
+            </div>
+          </div>
+        `;
+
+        el.querySelector(".mute-btn").onclick = () => { t.muted = !t.muted; refreshAllTracks(); renderTracksUI(); };
+        el.querySelector(".solo-btn").onclick = () => { t.solo = !t.solo; refreshAllTracks(); renderTracksUI(); };
+
+        el.querySelector(".vol-slider").oninput = (e) => {
+          t.volume = parseFloat(e.target.value);
+          el.querySelector(".vol-lbl").textContent = `${Math.round(t.volume * 100)}%`;
+          applyTrackParams(t);
+        };
+
+        el.querySelector(".pan-slider").oninput = (e) => {
+          t.pan = parseFloat(e.target.value);
+          el.querySelector(".pan-lbl").textContent = t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.abs(Math.round(t.pan * 100))}` : `R${Math.round(t.pan * 100)}`;
+          applyTrackParams(t);
+        };
+
+        el.querySelector(".low-slider").oninput = (e) => { t.low = parseFloat(e.target.value); applyTrackParams(t); };
+        el.querySelector(".mid-slider").oninput = (e) => { t.mid = parseFloat(e.target.value); applyTrackParams(t); };
+        el.querySelector(".high-slider").oninput = (e) => { t.high = parseFloat(e.target.value); applyTrackParams(t); };
+
+        container.appendChild(el);
+      });
+    }
+
+    // --- Visualizer Loop ---
+    const canvas = document.getElementById("visualizer");
+    const ctx2d = canvas.getContext("2d");
+
+    function drawLoop() {
+      requestAnimationFrame(drawLoop);
+      ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+
+      const dur = getMaxDuration();
+      if (isPlaying && audioCtx && dur > 0) {
+        const speed = parseFloat(document.getElementById("speedSlider").value);
+        const cur = ((audioCtx.currentTime - startTime) * speed);
+        if (cur >= dur) {
+          stopMix();
+        } else {
+          document.getElementById("timeDisplay").textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
+        }
+      } else {
+        document.getElementById("timeDisplay").textContent = `${fmtTime(pauseOffset)} / ${fmtTime(dur)}`;
+      }
+
+      if (!analyser) return;
+      const bins = analyser.frequencyBinCount;
+      const data = new Uint8Array(bins);
+      analyser.getByteFrequencyData(data);
+
+      const barW = canvas.width / bins;
+      for (let i = 0; i < bins; i++) {
+        const h = (data[i] / 255) * (canvas.height - 10);
+        ctx2d.fillStyle = i % 2 === 0 ? "#6c8cff" : "#22d3ee";
+        ctx2d.fillRect(i * barW, canvas.height - h, Math.max(1, barW - 1), h);
+      }
+    }
+
+    // --- Modals & Auth ---
+    const loginModal = document.getElementById("loginModal");
+    const upgradeModal = document.getElementById("upgradeModal");
+
+    document.getElementById("openLoginBtn").onclick = () => {
+      document.getElementById("loginMsg").textContent = "";
+      loginModal.classList.add("open");
+    };
+    document.getElementById("closeLoginBtn").onclick = () => loginModal.classList.remove("open");
+
+    document.getElementById("submitLoginBtn").onclick = () => {
+      const u = document.getElementById("loginUser").value.trim();
+      const p = document.getElementById("loginPass").value;
+      const msg = document.getElementById("loginMsg");
+
+      if (!u || !p) {
+        msg.textContent = "Please enter both username/email and password.";
+        return;
+      }
+
+      if (u === "Risingstar" && p === "star24") {
+        state.user = { username: "Risingstar", role: "admin" };
+        saveState();
+        loginModal.classList.remove("open");
+        return;
+      }
+
+      // Standard member sign-in
+      state.user = { username: u, role: "member" };
+      saveState();
+      loginModal.classList.remove("open");
+    };
+
+    document.getElementById("logoutBtn").onclick = () => {
+      state.user = null;
+      saveState();
+      loginModal.classList.remove("open");
+    };
+
+    function openUpgradeWithReason(reason) {
+      document.getElementById("upgradeMsg").textContent = reason || "";
+      renderAccessUI();
+      upgradeModal.classList.add("open");
+    }
+
+    document.getElementById("openUpgradeBtn").onclick = () => openUpgradeWithReason("");
+    document.getElementById("closeUpgradeBtn").onclick = () => upgradeModal.classList.remove("open");
+
+    // Placeholder for Stripe Checkout / Webhook activation once Stripe account is ready
+    document.getElementById("simulateCheckoutBtn").onclick = () => {
+      state.isPro = true;
+      saveState();
+      document.getElementById("upgradeMsg").textContent = "NovaStem Pro ($10/mo) activated! (Connect Stripe Checkout & webhook when ready.)";
+    };
+
+    // --- Event Bindings ---
+    document.getElementById("playBtn").onclick = () => (isPlaying ? pauseMix() : playMix());
+    document.getElementById("stopBtn").onclick = stopMix;
+    document.getElementById("exportWavBtn").onclick = exportMixToWav;
+    document.getElementById("loadDemoBtn").onclick = () => {
+      const gate = canProcessTrack();
+      if (!gate.ok) return openUpgradeWithReason(gate.reason);
+      generateDemoBuffers();
+      recordTrackUsage();
+    };
+    document.getElementById("separateYtBtn").onclick = separateYouTubeAudio;
+    document.getElementById("audioFileInput").onchange = (e) => {
+      if (e.target.files && e.target.files[0]) loadAudioFile(e.target.files[0]);
+    };
+    document.getElementById("apiEndpointInput").onchange = (e) => {
+      state.backendUrl = e.target.value.trim();
+      saveState();
+    };
+
+    document.getElementById("vocalCutBtn").onclick = (e) => {
+      vocalCutEnabled = !vocalCutEnabled;
+      e.target.textContent = `Local Vocal Remover: ${vocalCutEnabled ? "ON" : "OFF"}`;
+      e.target.classList.toggle("active", vocalCutEnabled);
+      if (tracks[0].buffer) {
+        tracks[3].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(tracks[0].buffer) : tracks[0].buffer;
+      }
+    };
+
+    document.getElementById("speedSlider").oninput = (e) => {
+      const val = parseFloat(e.target.value);
+      document.getElementById("speedVal").textContent = `${val.toFixed(2)}x`;
+      if (isPlaying && audioCtx) {
+        const cur = (audioCtx.currentTime - startTime) * parseFloat(document.getElementById("speedSlider").dataset.prev || "1");
+        pauseOffset = cur;
+        playMix();
+      }
+      e.target.dataset.prev = val;
+    };
+
+    document.getElementById("masterVolSlider").oninput = (e) => {
+      const val = parseFloat(e.target.value);
+      document.getElementById("masterVolVal").textContent = `${Math.round(val * 100)}%`;
+      if (masterGain && audioCtx) {
+        masterGain.gain.setTargetAtTime(val, audioCtx.currentTime, 0.015);
+      }
+    };
+
+    // --- Boot ---
+    if (state.backendUrl) {
+      document.getElementById("apiEndpointInput").value = state.backendUrl;
+    }
+    renderAccessUI();
+    renderTracksUI();
+    drawLoop();
+  </script>
+</body>
+</html>
