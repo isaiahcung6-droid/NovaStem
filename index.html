@@ -46,9 +46,14 @@
       transition: background 0.15s, border-color 0.15s;
     }
 
-    button:hover {
+    button:hover:not(:disabled) {
       border-color: var(--accent);
       background: #222c3d;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
     }
 
     button.primary {
@@ -58,7 +63,7 @@
       font-weight: 600;
     }
 
-    button.primary:hover {
+    button.primary:hover:not(:disabled) {
       filter: brightness(1.08);
     }
 
@@ -249,6 +254,11 @@
       display: block;
     }
 
+    .vis-wrap {
+      position: relative;
+      width: 100%;
+    }
+
     canvas {
       width: 100%;
       height: 110px;
@@ -256,6 +266,18 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       display: block;
+    }
+
+    .vis-hint {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      color: var(--muted);
+      pointer-events: none;
+      text-align: center;
+      padding: 0 12px;
     }
 
     .controls-row {
@@ -450,14 +472,14 @@
       <div class="top-grid">
         <section class="card">
           <div class="card-head">
-            <h2>Audio Source</h2>
-            <span class="muted" id="statusText">Upload an audio file to start</span>
+            <h2>YouTube Vocal Remover</h2>
+            <span class="muted" id="statusText">Paste YouTube link &amp; click Remove Vocal</span>
           </div>
 
           <div class="stack">
             <div class="row">
-              <input class="grow" id="ytUrlInput" type="url" placeholder="Paste YouTube link..." />
-              <button class="primary" id="loadYtBtn">Load Video</button>
+              <input class="grow" id="ytUrlInput" type="url" placeholder="Paste YouTube link (https://youtu.be/... or youtube.com/watch?v=...)..." />
+              <button class="primary" id="removeVocalYtBtn">Remove Vocal</button>
             </div>
 
             <div class="yt-box" id="ytBox">
@@ -465,11 +487,8 @@
             </div>
 
             <div class="row">
-              <label style="cursor:pointer;">
-                <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
-                <span style="display:inline-block; padding:9px 12px; border:1px solid var(--border); border-radius:9px; background:var(--card-2); font-size:13px; font-weight:500;">Upload Audio</span>
-              </label>
-              <button id="vocalCutBtn">Vocal Cut: OFF</button>
+              <button id="vocalCutBtn">Vocal Cut: ON</button>
+              <span class="muted" id="trackTitleLabel">No YouTube track loaded</span>
             </div>
           </div>
         </section>
@@ -480,7 +499,10 @@
             <span class="muted" id="timeDisplay">00:00 / 00:00</span>
           </div>
 
-          <canvas id="visualizer" width="600" height="110"></canvas>
+          <div class="vis-wrap">
+            <canvas id="visualizer" width="600" height="110"></canvas>
+            <div class="vis-hint" id="visHint">Paste a YouTube link and click Remove Vocal</div>
+          </div>
 
           <div class="controls-row">
             <div class="row">
@@ -531,7 +553,8 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "novastem_playfix_v1";
+    const STORAGE_KEY = "novastem_yt_vocal_v1";
+    const REMOVE_VOCAL_API = "/api/remove-vocal";
     const TRIAL_DAYS = 3;
     const FREE_TRACK_LIMIT = 5;
 
@@ -690,29 +713,16 @@
       }
     }
 
-    function loadYouTubePlayer() {
-      const raw = document.getElementById("ytUrlInput").value.trim();
-      const vid = extractYouTubeId(raw);
-      const box = document.getElementById("ytBox");
-      const frame = document.getElementById("ytFrame");
-      if (!vid) {
-        document.getElementById("statusText").textContent = "Invalid YouTube link";
-        return;
-      }
-      frame.src = `https://www.youtube.com/embed/${vid}?rel=0`;
-      box.classList.add("open");
-      document.getElementById("statusText").textContent = "YouTube video loaded";
-    }
-
-    const STEM_NAMES = ["Vocals", "Drums", "Bass", "Lead Guitar", "Keyboard 🎹", "Other"];
+    const STEM_NAMES = ["Vocals", "Drums", "Bass", "Lead Guitar", "Keyboard 🎹", "Instrumental"];
     let audioCtx = null;
     let masterGain = null;
     let analyser = null;
     let isPlaying = false;
     let startTime = 0;
     let pauseOffset = 0;
-    let vocalCutEnabled = false;
-    let uploadedOriginalBuffer = null;
+    let vocalCutEnabled = true;
+    let rawAudioBuffer = null;
+    let instrumentalBuffer = null;
 
     const tracks = STEM_NAMES.map((name, idx) => ({
       id: idx,
@@ -724,12 +734,12 @@
       lowEq: null,
       midEq: null,
       highEq: null,
-      volume: idx === 0 ? 1.0 : 0.85,
+      volume: idx === 0 ? 0.0 : 1.0,
       pan: idx === 3 ? 0.25 : idx === 4 ? -0.25 : 0,
       low: 0,
       mid: 0,
       high: 0,
-      muted: false,
+      muted: idx === 0,
       solo: false
     }));
 
@@ -795,12 +805,8 @@
     function stopSources() {
       tracks.forEach((t) => {
         if (t.source) {
-          try {
-            t.source.stop();
-          } catch (_) {}
-          try {
-            t.source.disconnect();
-          } catch (_) {}
+          try { t.source.stop(); } catch (_) {}
+          try { t.source.disconnect(); } catch (_) {}
           t.source = null;
         }
       });
@@ -808,14 +814,12 @@
 
     async function playMix() {
       initAudio();
-      if (audioCtx.state === "suspended") {
-        await audioCtx.resume();
-      }
+      if (audioCtx.state === "suspended") await audioCtx.resume();
       masterGain.gain.setValueAtTime(parseFloat(document.getElementById("masterVolSlider").value), audioCtx.currentTime);
 
       const dur = getMaxDuration();
       if (dur <= 0) {
-        document.getElementById("statusText").textContent = "Upload an audio file first";
+        document.getElementById("statusText").textContent = "Paste a YouTube link and click Remove Vocal first";
         return;
       }
 
@@ -837,8 +841,9 @@
 
       startTime = audioCtx.currentTime - offset / speed;
       isPlaying = true;
+      document.getElementById("visHint").style.display = "none";
       document.getElementById("playBtn").textContent = "Pause";
-      document.getElementById("statusText").textContent = "Playing uploaded audio";
+      document.getElementById("statusText").textContent = vocalCutEnabled ? "Playing Vocal Removed Mix" : "Playing Original Mix";
     }
 
     function pauseMix() {
@@ -857,7 +862,6 @@
       pauseOffset = 0;
       document.getElementById("playBtn").textContent = "Play";
       document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
-      document.getElementById("statusText").textContent = uploadedOriginalBuffer ? "Ready to play" : "Upload an audio file to start";
     }
 
     function fmtTime(sec) {
@@ -867,11 +871,8 @@
       return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
-    function applyLocalVocalCutToBuffer(buf) {
-      if (!buf) return buf;
-      if (buf.numberOfChannels < 2) {
-        return buf;
-      }
+    function makeCenterVocalCutBuffer(buf) {
+      if (!buf || buf.numberOfChannels < 2) return buf;
       const out = audioCtx.createBuffer(2, buf.length, buf.sampleRate);
       const lIn = buf.getChannelData(0);
       const rIn = buf.getChannelData(1);
@@ -885,15 +886,20 @@
       return out;
     }
 
-    function syncVocalCutState() {
+    function applyVocalCutMode() {
       const btn = document.getElementById("vocalCutBtn");
       btn.textContent = `Vocal Cut: ${vocalCutEnabled ? "ON" : "OFF"}`;
       btn.classList.toggle("active", vocalCutEnabled);
 
-      if (uploadedOriginalBuffer) {
-        tracks[0].buffer = uploadedOriginalBuffer;
+      if (instrumentalBuffer) {
+        tracks[0].buffer = rawAudioBuffer;
         tracks[0].muted = vocalCutEnabled;
-        tracks[5].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(uploadedOriginalBuffer) : null;
+        tracks[5].buffer = instrumentalBuffer;
+        tracks[5].muted = false;
+      } else if (rawAudioBuffer) {
+        tracks[0].buffer = rawAudioBuffer;
+        tracks[0].muted = vocalCutEnabled;
+        tracks[5].buffer = vocalCutEnabled ? makeCenterVocalCutBuffer(rawAudioBuffer) : null;
         tracks[5].muted = false;
       }
 
@@ -906,27 +912,93 @@
       }
     }
 
-    async function loadAudioFile(file) {
+    async function decodeUrlToBuffer(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Failed to fetch stem audio (${res.status})`);
+      const ab = await res.arrayBuffer();
+      return await audioCtx.decodeAudioData(ab);
+    }
+
+    async function removeVocalFromYouTube() {
+      const rawUrl = document.getElementById("ytUrlInput").value.trim();
+      const vid = extractYouTubeId(rawUrl);
+      if (!rawUrl || !vid) {
+        document.getElementById("statusText").textContent = "Please paste a valid YouTube link";
+        return;
+      }
+
       const gate = canProcessTrack();
       if (!gate.ok) return openUpgradeWithReason(gate.reason);
-      initAudio();
-      if (audioCtx.state === "suspended") {
-        await audioCtx.resume();
-      }
-      const arrBuf = await file.arrayBuffer();
-      const decoded = await audioCtx.decodeAudioData(arrBuf);
-      uploadedOriginalBuffer = decoded;
-      tracks[0].buffer = decoded;
-      tracks[1].buffer = null;
-      tracks[2].buffer = null;
-      tracks[3].buffer = null;
-      tracks[4].buffer = null;
-      tracks[5].buffer = vocalCutEnabled ? applyLocalVocalCutToBuffer(decoded) : null;
-      tracks[0].muted = vocalCutEnabled;
-      recordTrackUsage();
+
+      const frame = document.getElementById("ytFrame");
+      const box = document.getElementById("ytBox");
+      frame.src = `https://www.youtube.com/embed/${vid}?rel=0`;
+      box.classList.add("open");
+
+      const btn = document.getElementById("removeVocalYtBtn");
+      btn.disabled = true;
       stopMix();
-      renderTracksUI();
-      document.getElementById("statusText").textContent = `${file.name} (${fmtTime(decoded.duration)})`;
+      document.getElementById("statusText").textContent = "Extracting YouTube audio & removing vocal...";
+
+      try {
+        initAudio();
+        if (audioCtx.state === "suspended") await audioCtx.resume();
+
+        const res = await fetch(REMOVE_VOCAL_API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: rawUrl, youtubeId: vid, removeVocal: true })
+        });
+
+        const ct = res.headers.get("content-type") || "";
+        if (!res.ok) {
+          let errMsg = `Backend returned ${res.status}`;
+          if (ct.includes("application/json")) {
+            const j = await res.json();
+            if (j.error) errMsg = j.error;
+          }
+          throw new Error(errMsg);
+        }
+
+        rawAudioBuffer = null;
+        instrumentalBuffer = null;
+
+        if (ct.includes("application/json")) {
+          const data = await res.json();
+          document.getElementById("trackTitleLabel").textContent = data.title || `YouTube (${vid})`;
+
+          if (data.vocalUrl) {
+            rawAudioBuffer = await decodeUrlToBuffer(data.vocalUrl);
+          } else if (data.audioUrl || data.url) {
+            rawAudioBuffer = await decodeUrlToBuffer(data.audioUrl || data.url);
+          }
+
+          if (data.instrumentalUrl) {
+            instrumentalBuffer = await decodeUrlToBuffer(data.instrumentalUrl);
+          } else if (rawAudioBuffer) {
+            instrumentalBuffer = makeCenterVocalCutBuffer(rawAudioBuffer);
+          }
+        } else {
+          const ab = await res.arrayBuffer();
+          rawAudioBuffer = await audioCtx.decodeAudioData(ab);
+          instrumentalBuffer = makeCenterVocalCutBuffer(rawAudioBuffer);
+        }
+
+        if (!instrumentalBuffer && !rawAudioBuffer) {
+          throw new Error("No audio returned from /api/remove-vocal");
+        }
+
+        recordTrackUsage();
+        applyVocalCutMode();
+        document.getElementById("visHint").style.display = "none";
+        document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
+        document.getElementById("statusText").textContent = "Vocal removed! Press Play to listen.";
+        await playMix();
+      } catch (err) {
+        document.getElementById("statusText").textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     async function exportMixToWav() {
@@ -982,7 +1054,7 @@
       const url = URL.createObjectURL(wavBlob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "NovaStem_Mix.wav";
+      a.download = "NovaStem_YouTube_NoVocal.wav";
       a.click();
       URL.revokeObjectURL(url);
     }
@@ -1035,7 +1107,7 @@
           <div class="track-top">
             <div>
               <div class="track-title">${t.name}</div>
-              <div class="track-state">${t.buffer ? (t.muted ? "Muted" : "Loaded") : "Empty"}</div>
+              <div class="track-state">${t.buffer ? (t.muted ? "Muted" : "Active") : "Empty"}</div>
             </div>
             <div class="ms-group">
               <button class="mute-btn ${t.muted ? "active" : ""}">M</button>
@@ -1123,11 +1195,15 @@
           ctx2d.fillRect(i * barW, canvas.height - h, Math.max(1, barW - 1), h);
         }
       } else {
-        ctx2d.strokeStyle = "#283347";
-        ctx2d.beginPath();
-        ctx2d.moveTo(0, canvas.height / 2);
-        ctx2d.lineTo(canvas.width, canvas.height / 2);
-        ctx2d.stroke();
+        const bars = 64;
+        const barW = canvas.width / bars;
+        for (let i = 0; i < bars; i++) {
+          const h = instrumentalBuffer || rawAudioBuffer
+            ? 14 + Math.abs(Math.sin(i * 0.35)) * 28
+            : 10 + Math.abs(Math.sin(i * 0.25)) * 12;
+          ctx2d.fillStyle = instrumentalBuffer || rawAudioBuffer ? "rgba(99, 102, 241, 0.45)" : "#1e2636";
+          ctx2d.fillRect(i * barW + 2, (canvas.height - h) / 2, Math.max(2, barW - 4), h);
+        }
       }
     }
 
@@ -1150,20 +1226,20 @@
       document.getElementById("upgradeMsg").textContent = "Pro ($10/mo) activated.";
     };
 
-    document.getElementById("loadYtBtn").onclick = loadYouTubePlayer;
+    document.getElementById("removeVocalYtBtn").onclick = removeVocalFromYouTube;
+    document.getElementById("ytUrlInput").onkeydown = (e) => {
+      if (e.key === "Enter") removeVocalFromYouTube();
+    };
     document.getElementById("playBtn").onclick = () => (isPlaying ? pauseMix() : playMix());
     document.getElementById("stopBtn").onclick = stopMix;
     document.getElementById("exportWavBtn").onclick = exportMixToWav;
-    document.getElementById("audioFileInput").onchange = (e) => {
-      if (e.target.files && e.target.files[0]) loadAudioFile(e.target.files[0]);
-    };
     document.getElementById("vocalCutBtn").onclick = () => {
-      if (!uploadedOriginalBuffer) {
-        document.getElementById("statusText").textContent = "Upload an audio file first";
+      if (!instrumentalBuffer && !rawAudioBuffer) {
+        document.getElementById("statusText").textContent = "Remove vocal from a YouTube link first";
         return;
       }
       vocalCutEnabled = !vocalCutEnabled;
-      syncVocalCutState();
+      applyVocalCutMode();
       document.getElementById("statusText").textContent = vocalCutEnabled ? "Vocal Cut ON" : "Vocal Cut OFF";
     };
     document.getElementById("speedSlider").oninput = (e) => {
