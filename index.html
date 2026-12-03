@@ -977,7 +977,7 @@
       const btn = document.getElementById("removeVocalYtBtn");
       btn.disabled = true;
       stopMix();
-      document.getElementById("statusText").textContent = "Extracting YouTube audio & removing vocal...";
+      document.getElementById("statusText").textContent = "Calling /api/remove-vocal...";
 
       try {
         initAudio();
@@ -991,10 +991,13 @@
 
         const ct = res.headers.get("content-type") || "";
         if (!res.ok) {
-          let errMsg = `Backend returned ${res.status}`;
-          if (ct.includes("application/json")) {
-            const j = await res.json();
-            if (j.error) errMsg = j.error;
+          let errMsg = `Error ${res.status}`;
+          const rawText = await res.text();
+          try {
+            const j = JSON.parse(rawText);
+            if (j.error) errMsg = `${res.status}: ${j.error}`;
+          } catch (_) {
+            if (rawText) errMsg = `${res.status}: ${rawText.slice(0, 120)}`;
           }
           throw new Error(errMsg);
         }
@@ -1034,7 +1037,7 @@
         document.getElementById("statusText").textContent = "Vocal removed! Press Play to listen.";
         await playMix();
       } catch (err) {
-        document.getElementById("statusText").textContent = err.message;
+        document.getElementById("statusText").textContent = err.message || "Request failed";
       } finally {
         btn.disabled = false;
       }
