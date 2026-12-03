@@ -256,6 +256,7 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       display: block;
+      cursor: pointer;
     }
 
     .controls-row {
@@ -484,7 +485,7 @@
             <span class="muted" id="timeDisplay">00:00 / 00:00</span>
           </div>
 
-          <canvas id="visualizer" width="600" height="110"></canvas>
+          <canvas id="visualizer" width="600" height="110" title="Click anywhere on the waveform to seek"></canvas>
 
           <div class="controls-row">
             <div class="row">
@@ -1109,18 +1110,41 @@
     const canvas = document.getElementById("visualizer");
     const ctx2d = canvas.getContext("2d");
 
+    function getCurrentPlaybackSec() {
+      const dur = getMaxDuration();
+      if (dur <= 0) return 0;
+      if (isPlaying && audioCtx) {
+        const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
+        return Math.min(dur, Math.max(0, (audioCtx.currentTime - startTime) * speed));
+      }
+      return Math.min(dur, Math.max(0, pauseOffset));
+    }
+
+    canvas.onclick = (e) => {
+      const dur = getMaxDuration();
+      if (dur <= 0) return;
+      const rect = canvas.getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      pauseOffset = ratio * dur;
+      if (isPlaying) {
+        playMix();
+      } else {
+        document.getElementById("timeDisplay").textContent = `${fmtTime(pauseOffset)} / ${fmtTime(dur)}`;
+      }
+    };
+
     function drawLoop() {
       requestAnimationFrame(drawLoop);
       ctx2d.clearRect(0, 0, canvas.width, canvas.height);
 
       const dur = getMaxDuration();
+      const cur = getCurrentPlaybackSec();
+
       if (isPlaying && audioCtx && dur > 0) {
-        const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
-        const cur = (audioCtx.currentTime - startTime) * speed;
         if (cur >= dur) stopMix();
         else document.getElementById("timeDisplay").textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
       } else {
-        document.getElementById("timeDisplay").textContent = `${fmtTime(pauseOffset)} / ${fmtTime(dur)}`;
+        document.getElementById("timeDisplay").textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
       }
 
       if (analyser && isPlaying) {
@@ -1129,16 +1153,26 @@
         analyser.getByteFrequencyData(data);
         const barW = canvas.width / bins;
         for (let i = 0; i < bins; i++) {
-          const h = (data[i] / 255) * (canvas.height - 10);
+          const h = (data[i] / 255) * (canvas.height - 16);
           ctx2d.fillStyle = "#6366f1";
-          ctx2d.fillRect(i * barW, canvas.height - h, Math.max(1, barW - 1), h);
+          ctx2d.fillRect(i * barW, canvas.height - h - 4, Math.max(1, barW - 1), h);
         }
       } else {
-        ctx2d.strokeStyle = "#283347";
-        ctx2d.beginPath();
-        ctx2d.moveTo(0, canvas.height / 2);
-        ctx2d.lineTo(canvas.width, canvas.height / 2);
-        ctx2d.stroke();
+        const bars = 48;
+        const gap = canvas.width / bars;
+        for (let i = 0; i < bars; i++) {
+          const h = dur > 0 ? 10 + ((Math.sin(i * 0.65) + 1) * 14) : 6;
+          ctx2d.fillStyle = dur > 0 ? "#283347" : "#1e293b";
+          ctx2d.fillRect(i * gap + 2, (canvas.height - h) / 2, Math.max(2, gap - 4), h);
+        }
+      }
+
+      if (dur > 0) {
+        const x = (cur / dur) * canvas.width;
+        ctx2d.fillStyle = "#a5b4fc";
+        ctx2d.fillRect(0, canvas.height - 3, x, 3);
+        ctx2d.fillStyle = "#ffffff";
+        ctx2d.fillRect(x - 1, 0, 2, canvas.height);
       }
     }
 
