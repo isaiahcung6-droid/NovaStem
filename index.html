@@ -93,8 +93,7 @@
       border-color: var(--accent);
     }
 
-    button,
-    a.btn {
+    button {
       border: 1px solid var(--border);
       background: var(--card-2);
       color: var(--text);
@@ -103,10 +102,6 @@
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
     }
 
     button.primary {
@@ -212,31 +207,31 @@
     </div>
 
     <div class="row">
-      <input id="linkInput" type="url" placeholder="Paste YouTube link or direct audio link..." />
+      <input id="linkInput" type="url" placeholder="Paste direct audio link (.mp3, .wav, .ogg, .m4a)..." />
       <button class="primary" id="removeVocalBtn">Remove Vocal</button>
     </div>
 
-    <div class="status" id="statusText">Paste a link and click Remove Vocal.</div>
+    <div class="status" id="statusText">Paste a direct audio link and click Remove Vocal.</div>
 
     <div class="studio-panel" id="studioPanel">
-      <div class="sub" id="trackLabel">Vocal &amp; Instrumental Mixer</div>
-
       <div class="row">
         <button class="primary" id="playPauseBtn">Play Mix</button>
         <button id="stopBtn">Stop</button>
+        <button id="downloadCutBtn">Download Vocal Cut (.wav)</button>
         <span class="sub" id="timeText">00:00 / 00:00</span>
-        <div class="slider-row" style="margin-left:auto;">
-          <span>Master</span>
-          <input id="masterSlider" type="range" min="0" max="1.5" step="0.02" value="1" style="width:90px;" />
-          <span id="masterVal">100%</span>
-        </div>
+      </div>
+
+      <div class="slider-row">
+        <span>Master Volume</span>
+        <input id="masterSlider" type="range" min="0" max="1.5" step="0.02" value="1" style="width:140px;" />
+        <span id="masterVal">100%</span>
       </div>
 
       <div class="mixer-grid">
         <div class="ch-card">
           <div class="ch-top">
-            <span class="ch-name">Vocal Stem</span>
-            <button class="mute-btn" id="muteVocalBtn">Mute</button>
+            <span class="ch-name">Original / Vocal</span>
+            <button class="mute-btn active" id="muteVocalBtn">Muted</button>
           </div>
           <div class="slider-row">
             <span>Volume</span>
@@ -247,20 +242,15 @@
 
         <div class="ch-card">
           <div class="ch-top">
-            <span class="ch-name">Instrumental Stem</span>
-            <button class="mute-btn" id="muteInstBtn">Mute</button>
+            <span class="ch-name">Vocal Cut (Center Out)</span>
+            <button class="mute-btn" id="muteCutBtn">Mute</button>
           </div>
           <div class="slider-row">
             <span>Volume</span>
-            <input id="instVolSlider" type="range" min="0" max="1.5" step="0.02" value="1" />
-            <span id="instVolVal">100%</span>
+            <input id="cutVolSlider" type="range" min="0" max="1.5" step="0.02" value="1" />
+            <span id="cutVolVal">100%</span>
           </div>
         </div>
-      </div>
-
-      <div class="row">
-        <a class="btn" id="downloadInstLink" href="#" download="NovaStem_Instrumental.mp3">Download Instrumental</a>
-        <a class="btn" id="downloadVocalLink" href="#" download="NovaStem_Vocal.mp3" style="display:none;">Download Vocal</a>
       </div>
     </div>
   </div>
@@ -272,33 +262,32 @@
     const removeVocalBtn = document.getElementById("removeVocalBtn");
     const statusText = document.getElementById("statusText");
     const studioPanel = document.getElementById("studioPanel");
-    const trackLabel = document.getElementById("trackLabel");
     const playPauseBtn = document.getElementById("playPauseBtn");
     const stopBtn = document.getElementById("stopBtn");
+    const downloadCutBtn = document.getElementById("downloadCutBtn");
     const timeText = document.getElementById("timeText");
     const masterSlider = document.getElementById("masterSlider");
     const masterVal = document.getElementById("masterVal");
     const vocalVolSlider = document.getElementById("vocalVolSlider");
     const vocalVolVal = document.getElementById("vocalVolVal");
-    const instVolSlider = document.getElementById("instVolSlider");
-    const instVolVal = document.getElementById("instVolVal");
+    const cutVolSlider = document.getElementById("cutVolSlider");
+    const cutVolVal = document.getElementById("cutVolVal");
     const muteVocalBtn = document.getElementById("muteVocalBtn");
-    const muteInstBtn = document.getElementById("muteInstBtn");
-    const downloadInstLink = document.getElementById("downloadInstLink");
-    const downloadVocalLink = document.getElementById("downloadVocalLink");
+    const muteCutBtn = document.getElementById("muteCutBtn");
 
     let audioCtx = null;
     let masterGain = null;
     let vocalGain = null;
-    let instGain = null;
-    let instAudio = new Audio();
-    let vocalAudio = new Audio();
-    let vocalMuted = false;
-    let instMuted = false;
+    let cutGain = null;
+    let vocalSrc = null;
+    let cutSrc = null;
+    let originalBuffer = null;
+    let cutBuffer = null;
     let isPlaying = false;
-
-    instAudio.crossOrigin = "anonymous";
-    vocalAudio.crossOrigin = "anonymous";
+    let startTime = 0;
+    let pauseOffset = 0;
+    let vocalMuted = true;
+    let cutMuted = false;
 
     function fmtTime(sec) {
       if (!isFinite(sec) || sec < 0) sec = 0;
@@ -307,106 +296,155 @@
       return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
-    function initMixerGraph() {
+    function ensureAudioGraph() {
       if (audioCtx) return;
       const Ctx = window.AudioContext || window.webkitAudioContext;
       audioCtx = new Ctx();
-
       masterGain = audioCtx.createGain();
-      masterGain.gain.value = parseFloat(masterSlider.value);
-      masterGain.connect(audioCtx.destination);
-
-      instGain = audioCtx.createGain();
-      instGain.connect(masterGain);
-
       vocalGain = audioCtx.createGain();
+      cutGain = audioCtx.createGain();
+
       vocalGain.connect(masterGain);
-
-      const instSrc = audioCtx.createMediaElementSource(instAudio);
-      instSrc.connect(instGain);
-
-      if (vocalAudio.src) {
-        const vocalSrc = audioCtx.createMediaElementSource(vocalAudio);
-        vocalSrc.connect(vocalGain);
-      }
-
-      updateGains();
+      cutGain.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
+      syncGains();
     }
 
-    function updateGains() {
+    function syncGains() {
       if (!audioCtx) return;
-      const m = parseFloat(masterSlider.value);
-      const v = vocalMuted ? 0 : parseFloat(vocalVolSlider.value);
-      const i = instMuted ? 0 : parseFloat(instVolSlider.value);
-
-      masterGain.gain.setTargetAtTime(m, audioCtx.currentTime, 0.01);
-      vocalGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.01);
-      instGain.gain.setTargetAtTime(i, audioCtx.currentTime, 0.01);
+      masterGain.gain.setTargetAtTime(parseFloat(masterSlider.value), audioCtx.currentTime, 0.01);
+      vocalGain.gain.setTargetAtTime(vocalMuted ? 0 : parseFloat(vocalVolSlider.value), audioCtx.currentTime, 0.01);
+      cutGain.gain.setTargetAtTime(cutMuted ? 0 : parseFloat(cutVolSlider.value), audioCtx.currentTime, 0.01);
     }
 
-    async function togglePlayMix() {
-      if (!instAudio.src) return;
-      initMixerGraph();
-      if (audioCtx.state === "suspended") await audioCtx.resume();
-      updateGains();
-
-      if (!isPlaying) {
-        if (vocalAudio.src) {
-          vocalAudio.currentTime = instAudio.currentTime;
-        }
-        await instAudio.play();
-        if (vocalAudio.src) {
-          await vocalAudio.play().catch(() => {});
-        }
-        isPlaying = true;
-        playPauseBtn.textContent = "Pause Mix";
-      } else {
-        instAudio.pause();
-        if (vocalAudio.src) vocalAudio.pause();
-        isPlaying = false;
-        playPauseBtn.textContent = "Play Mix";
+    function makeCenterVocalCutBuffer(buf) {
+      if (!buf || buf.numberOfChannels < 2) return buf;
+      const out = audioCtx.createBuffer(2, buf.length, buf.sampleRate);
+      const lIn = buf.getChannelData(0);
+      const rIn = buf.getChannelData(1);
+      const lOut = out.getChannelData(0);
+      const rOut = out.getChannelData(1);
+      for (let i = 0; i < buf.length; i++) {
+        const side = 0.5 * (lIn[i] - rIn[i]);
+        lOut[i] = side;
+        rOut[i] = -side;
       }
+      return out;
+    }
+
+    function stopSources() {
+      [vocalSrc, cutSrc].forEach((s) => {
+        if (s) {
+          try { s.stop(); } catch (_) {}
+          try { s.disconnect(); } catch (_) {}
+        }
+      });
+      vocalSrc = null;
+      cutSrc = null;
+    }
+
+    async function playMix() {
+      if (!originalBuffer) return;
+      ensureAudioGraph();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      stopSources();
+      syncGains();
+
+      const dur = originalBuffer.duration;
+      const offset = Math.max(0, pauseOffset % dur);
+
+      vocalSrc = audioCtx.createBufferSource();
+      vocalSrc.buffer = originalBuffer;
+      vocalSrc.connect(vocalGain);
+      vocalSrc.start(0, offset);
+
+      if (cutBuffer) {
+        cutSrc = audioCtx.createBufferSource();
+        cutSrc.buffer = cutBuffer;
+        cutSrc.connect(cutGain);
+        cutSrc.start(0, offset);
+      }
+
+      startTime = audioCtx.currentTime - offset;
+      isPlaying = true;
+      playPauseBtn.textContent = "Pause Mix";
+      requestAnimationFrame(tickTime);
+    }
+
+    function pauseMix() {
+      if (!isPlaying || !audioCtx) return;
+      pauseOffset = Math.max(0, audioCtx.currentTime - startTime);
+      stopSources();
+      isPlaying = false;
+      playPauseBtn.textContent = "Play Mix";
     }
 
     function stopMix() {
-      instAudio.pause();
-      instAudio.currentTime = 0;
-      if (vocalAudio.src) {
-        vocalAudio.pause();
-        vocalAudio.currentTime = 0;
-      }
+      stopSources();
       isPlaying = false;
+      pauseOffset = 0;
       playPauseBtn.textContent = "Play Mix";
-      timeText.textContent = `00:00 / ${fmtTime(instAudio.duration)}`;
+      timeText.textContent = `00:00 / ${fmtTime(originalBuffer ? originalBuffer.duration : 0)}`;
     }
 
-    instAudio.ontimeupdate = () => {
-      timeText.textContent = `${fmtTime(instAudio.currentTime)} / ${fmtTime(instAudio.duration)}`;
-    };
-
-    instAudio.onended = () => {
-      stopMix();
-    };
-
-    function isValidUrl(str) {
-      try {
-        const u = new URL(str);
-        return u.protocol === "http:" || u.protocol === "https:";
-      } catch (_) {
-        return false;
+    function tickTime() {
+      if (!isPlaying || !audioCtx || !originalBuffer) return;
+      const dur = originalBuffer.duration;
+      const cur = audioCtx.currentTime - startTime;
+      if (cur >= dur) {
+        stopMix();
+        return;
       }
+      timeText.textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
+      requestAnimationFrame(tickTime);
+    }
+
+    function bufferToWavBlob(buffer) {
+      const numChannels = buffer.numberOfChannels;
+      const sampleRate = buffer.sampleRate;
+      const samples = buffer.length;
+      const blockAlign = numChannels * 2;
+      const dataSize = samples * blockAlign;
+      const view = new DataView(new ArrayBuffer(44 + dataSize));
+      const writeStr = (off, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+      };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, numChannels, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * blockAlign, true);
+      view.setUint16(32, blockAlign, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, dataSize, true);
+
+      let offset = 44;
+      for (let i = 0; i < samples; i++) {
+        for (let ch = 0; ch < numChannels; ch++) {
+          let s = Math.max(-1, Math.min(1, buffer.getChannelData(ch)[i]));
+          s = s < 0 ? s * 0x8000 : s * 0x7fff;
+          view.setInt16(offset, s, true);
+          offset += 2;
+        }
+      }
+      return new Blob([view], { type: "audio/wav" });
     }
 
     async function handleRemoveVocal() {
       const url = linkInput.value.trim();
-      if (!isValidUrl(url)) {
-        statusText.textContent = "Please enter a valid http/https link.";
+      if (!url) {
+        statusText.textContent = "Please paste a direct audio link first.";
         return;
       }
 
       stopMix();
       removeVocalBtn.disabled = true;
-      statusText.textContent = "Processing link & separating stems...";
+      statusText.textContent = "Fetching audio & preparing vocal cut...";
 
       try {
         const res = await fetch(REMOVE_VOCAL_API, {
@@ -415,47 +453,28 @@
           body: JSON.stringify({ url })
         });
 
+        const ct = res.headers.get("content-type") || "";
         if (!res.ok) {
-          throw new Error(`Server returned ${res.status}`);
-        }
-
-        const contentType = res.headers.get("content-type") || "";
-        let instUrl = "";
-        let vocalUrl = "";
-
-        if (contentType.includes("application/json")) {
-          const data = await res.json();
-          instUrl = data.instrumentalUrl || data.url || "";
-          vocalUrl = data.vocalUrl || "";
-          if (data.title) {
-            trackLabel.textContent = `Mixer — ${data.title}`;
+          let errMsg = `Server returned ${res.status}`;
+          if (ct.includes("application/json")) {
+            const j = await res.json();
+            if (j.error) errMsg = j.error;
           }
-        } else {
-          const blob = await res.blob();
-          instUrl = URL.createObjectURL(blob);
+          throw new Error(errMsg);
         }
 
-        if (!instUrl) {
-          throw new Error("No instrumental audio returned from backend.");
-        }
-
-        instAudio.src = instUrl;
-        downloadInstLink.href = instUrl;
-
-        if (vocalUrl) {
-          vocalAudio.src = vocalUrl;
-          downloadVocalLink.href = vocalUrl;
-          downloadVocalLink.style.display = "inline-flex";
-        } else {
-          vocalAudio.removeAttribute("src");
-          downloadVocalLink.style.display = "none";
-        }
+        ensureAudioGraph();
+        const arrBuf = await res.arrayBuffer();
+        originalBuffer = await audioCtx.decodeAudioData(arrBuf);
+        cutBuffer = makeCenterVocalCutBuffer(originalBuffer);
 
         studioPanel.classList.add("show");
-        statusText.textContent = "Ready. Adjust Vocal & Instrumental sliders and press Play Mix.";
+        timeText.textContent = `00:00 / ${fmtTime(originalBuffer.duration)}`;
+        statusText.textContent = originalBuffer.numberOfChannels >= 2
+          ? "Loaded! Vocal Cut ready — press Play Mix."
+          : "Loaded (mono file: center vocal cut works best on stereo tracks).";
       } catch (err) {
-        statusText.textContent =
-          `Could not process link (${err.message}). Connect backend at ${REMOVE_VOCAL_API}.`;
+        statusText.textContent = err.message;
       } finally {
         removeVocalBtn.disabled = false;
       }
@@ -465,34 +484,45 @@
     linkInput.onkeydown = (e) => {
       if (e.key === "Enter") handleRemoveVocal();
     };
-    playPauseBtn.onclick = togglePlayMix;
+    playPauseBtn.onclick = () => (isPlaying ? pauseMix() : playMix());
     stopBtn.onclick = stopMix;
+
+    downloadCutBtn.onclick = () => {
+      const target = cutBuffer || originalBuffer;
+      if (!target) return;
+      const blob = bufferToWavBlob(target);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "NovaStem_VocalCut.wav";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
 
     masterSlider.oninput = () => {
       masterVal.textContent = `${Math.round(parseFloat(masterSlider.value) * 100)}%`;
-      updateGains();
+      syncGains();
     };
     vocalVolSlider.oninput = () => {
       vocalVolVal.textContent = `${Math.round(parseFloat(vocalVolSlider.value) * 100)}%`;
-      updateGains();
+      syncGains();
     };
-    instVolSlider.oninput = () => {
-      instVolVal.textContent = `${Math.round(parseFloat(instVolSlider.value) * 100)}%`;
-      updateGains();
+    cutVolSlider.oninput = () => {
+      cutVolVal.textContent = `${Math.round(parseFloat(cutVolSlider.value) * 100)}%`;
+      syncGains();
     };
 
     muteVocalBtn.onclick = () => {
       vocalMuted = !vocalMuted;
       muteVocalBtn.classList.toggle("active", vocalMuted);
       muteVocalBtn.textContent = vocalMuted ? "Muted" : "Mute";
-      updateGains();
+      syncGains();
     };
 
-    muteInstBtn.onclick = () => {
-      instMuted = !instMuted;
-      muteInstBtn.classList.toggle("active", instMuted);
-      muteInstBtn.textContent = instMuted ? "Muted" : "Mute";
-      updateGains();
+    muteCutBtn.onclick = () => {
+      cutMuted = !cutMuted;
+      muteCutBtn.classList.toggle("active", cutMuted);
+      muteCutBtn.textContent = cutMuted ? "Muted" : "Mute";
+      syncGains();
     };
   </script>
 </body>
