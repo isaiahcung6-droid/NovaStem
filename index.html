@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NovaStem — Direct Link Vocal Remover</title>
+  <title>NovaStem — Direct Link Vocal Remover & Mixer</title>
   <style>
     :root {
       --bg: #0c1017;
@@ -33,7 +33,7 @@
 
     .box {
       width: 100%;
-      max-width: 560px;
+      max-width: 620px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
@@ -74,6 +74,7 @@
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
+      align-items: center;
     }
 
     input[type="url"] {
@@ -97,7 +98,7 @@
       border: 1px solid var(--border);
       background: var(--card-2);
       color: var(--text);
-      padding: 11px 15px;
+      padding: 10px 14px;
       border-radius: 10px;
       font-size: 13px;
       font-weight: 600;
@@ -114,6 +115,12 @@
       color: #fff;
     }
 
+    button.active {
+      background: #ef4444;
+      border-color: #ef4444;
+      color: #fff;
+    }
+
     button:disabled {
       opacity: 0.55;
       cursor: not-allowed;
@@ -125,21 +132,72 @@
       min-height: 18px;
     }
 
-    .player-panel {
+    .studio-panel {
       display: none;
       background: var(--card-2);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px;
-      gap: 12px;
+      gap: 14px;
     }
 
-    .player-panel.show {
+    .studio-panel.show {
       display: grid;
     }
 
-    audio {
-      width: 100%;
+    .mixer-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    @media (max-width: 540px) {
+      .mixer-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .ch-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .ch-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .ch-name {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .mute-btn {
+      padding: 4px 10px;
+      font-size: 11px;
+    }
+
+    .slider-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    input[type="range"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .ch-card input[type="range"] {
+      width: 110px;
     }
   </style>
 </head>
@@ -160,26 +218,175 @@
 
     <div class="status" id="statusText">Paste a link and click Remove Vocal.</div>
 
-    <div class="player-panel" id="playerPanel">
-      <div class="sub" id="trackLabel">Instrumental / Vocal Removed</div>
-      <audio id="audioPlayer" controls preload="metadata"></audio>
+    <div class="studio-panel" id="studioPanel">
+      <div class="sub" id="trackLabel">Vocal &amp; Instrumental Mixer</div>
+
       <div class="row">
-        <a class="btn" id="downloadLink" href="#" download="NovaStem_Instrumental.mp3">Download Instrumental</a>
+        <button class="primary" id="playPauseBtn">Play Mix</button>
+        <button id="stopBtn">Stop</button>
+        <span class="sub" id="timeText">00:00 / 00:00</span>
+        <div class="slider-row" style="margin-left:auto;">
+          <span>Master</span>
+          <input id="masterSlider" type="range" min="0" max="1.5" step="0.02" value="1" style="width:90px;" />
+          <span id="masterVal">100%</span>
+        </div>
+      </div>
+
+      <div class="mixer-grid">
+        <div class="ch-card">
+          <div class="ch-top">
+            <span class="ch-name">Vocal Stem</span>
+            <button class="mute-btn" id="muteVocalBtn">Mute</button>
+          </div>
+          <div class="slider-row">
+            <span>Volume</span>
+            <input id="vocalVolSlider" type="range" min="0" max="1.5" step="0.02" value="0" />
+            <span id="vocalVolVal">0%</span>
+          </div>
+        </div>
+
+        <div class="ch-card">
+          <div class="ch-top">
+            <span class="ch-name">Instrumental Stem</span>
+            <button class="mute-btn" id="muteInstBtn">Mute</button>
+          </div>
+          <div class="slider-row">
+            <span>Volume</span>
+            <input id="instVolSlider" type="range" min="0" max="1.5" step="0.02" value="1" />
+            <span id="instVolVal">100%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <a class="btn" id="downloadInstLink" href="#" download="NovaStem_Instrumental.mp3">Download Instrumental</a>
+        <a class="btn" id="downloadVocalLink" href="#" download="NovaStem_Vocal.mp3" style="display:none;">Download Vocal</a>
       </div>
     </div>
   </div>
 
   <script>
-    // Replace this with your backend endpoint that extracts audio & removes vocals
     const REMOVE_VOCAL_API = "/api/remove-vocal";
 
     const linkInput = document.getElementById("linkInput");
     const removeVocalBtn = document.getElementById("removeVocalBtn");
     const statusText = document.getElementById("statusText");
-    const playerPanel = document.getElementById("playerPanel");
-    const audioPlayer = document.getElementById("audioPlayer");
-    const downloadLink = document.getElementById("downloadLink");
+    const studioPanel = document.getElementById("studioPanel");
     const trackLabel = document.getElementById("trackLabel");
+    const playPauseBtn = document.getElementById("playPauseBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const timeText = document.getElementById("timeText");
+    const masterSlider = document.getElementById("masterSlider");
+    const masterVal = document.getElementById("masterVal");
+    const vocalVolSlider = document.getElementById("vocalVolSlider");
+    const vocalVolVal = document.getElementById("vocalVolVal");
+    const instVolSlider = document.getElementById("instVolSlider");
+    const instVolVal = document.getElementById("instVolVal");
+    const muteVocalBtn = document.getElementById("muteVocalBtn");
+    const muteInstBtn = document.getElementById("muteInstBtn");
+    const downloadInstLink = document.getElementById("downloadInstLink");
+    const downloadVocalLink = document.getElementById("downloadVocalLink");
+
+    let audioCtx = null;
+    let masterGain = null;
+    let vocalGain = null;
+    let instGain = null;
+    let instAudio = new Audio();
+    let vocalAudio = new Audio();
+    let vocalMuted = false;
+    let instMuted = false;
+    let isPlaying = false;
+
+    instAudio.crossOrigin = "anonymous";
+    vocalAudio.crossOrigin = "anonymous";
+
+    function fmtTime(sec) {
+      if (!isFinite(sec) || sec < 0) sec = 0;
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function initMixerGraph() {
+      if (audioCtx) return;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = parseFloat(masterSlider.value);
+      masterGain.connect(audioCtx.destination);
+
+      instGain = audioCtx.createGain();
+      instGain.connect(masterGain);
+
+      vocalGain = audioCtx.createGain();
+      vocalGain.connect(masterGain);
+
+      const instSrc = audioCtx.createMediaElementSource(instAudio);
+      instSrc.connect(instGain);
+
+      if (vocalAudio.src) {
+        const vocalSrc = audioCtx.createMediaElementSource(vocalAudio);
+        vocalSrc.connect(vocalGain);
+      }
+
+      updateGains();
+    }
+
+    function updateGains() {
+      if (!audioCtx) return;
+      const m = parseFloat(masterSlider.value);
+      const v = vocalMuted ? 0 : parseFloat(vocalVolSlider.value);
+      const i = instMuted ? 0 : parseFloat(instVolSlider.value);
+
+      masterGain.gain.setTargetAtTime(m, audioCtx.currentTime, 0.01);
+      vocalGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.01);
+      instGain.gain.setTargetAtTime(i, audioCtx.currentTime, 0.01);
+    }
+
+    async function togglePlayMix() {
+      if (!instAudio.src) return;
+      initMixerGraph();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+      updateGains();
+
+      if (!isPlaying) {
+        if (vocalAudio.src) {
+          vocalAudio.currentTime = instAudio.currentTime;
+        }
+        await instAudio.play();
+        if (vocalAudio.src) {
+          await vocalAudio.play().catch(() => {});
+        }
+        isPlaying = true;
+        playPauseBtn.textContent = "Pause Mix";
+      } else {
+        instAudio.pause();
+        if (vocalAudio.src) vocalAudio.pause();
+        isPlaying = false;
+        playPauseBtn.textContent = "Play Mix";
+      }
+    }
+
+    function stopMix() {
+      instAudio.pause();
+      instAudio.currentTime = 0;
+      if (vocalAudio.src) {
+        vocalAudio.pause();
+        vocalAudio.currentTime = 0;
+      }
+      isPlaying = false;
+      playPauseBtn.textContent = "Play Mix";
+      timeText.textContent = `00:00 / ${fmtTime(instAudio.duration)}`;
+    }
+
+    instAudio.ontimeupdate = () => {
+      timeText.textContent = `${fmtTime(instAudio.currentTime)} / ${fmtTime(instAudio.duration)}`;
+    };
+
+    instAudio.onended = () => {
+      stopMix();
+    };
 
     function isValidUrl(str) {
       try {
@@ -197,8 +404,9 @@
         return;
       }
 
+      stopMix();
       removeVocalBtn.disabled = true;
-      statusText.textContent = "Processing link & removing vocal...";
+      statusText.textContent = "Processing link & separating stems...";
 
       try {
         const res = await fetch(REMOVE_VOCAL_API, {
@@ -212,33 +420,42 @@
         }
 
         const contentType = res.headers.get("content-type") || "";
-        let playUrl = "";
+        let instUrl = "";
+        let vocalUrl = "";
 
         if (contentType.includes("application/json")) {
           const data = await res.json();
-          // Expecting { instrumentalUrl: "https://...", title: "..." }
-          playUrl = data.instrumentalUrl || data.url || "";
+          instUrl = data.instrumentalUrl || data.url || "";
+          vocalUrl = data.vocalUrl || "";
           if (data.title) {
-            trackLabel.textContent = `Instrumental — ${data.title}`;
+            trackLabel.textContent = `Mixer — ${data.title}`;
           }
         } else {
-          // If backend streams audio binary directly (audio/mpeg, audio/wav, etc.)
           const blob = await res.blob();
-          playUrl = URL.createObjectURL(blob);
+          instUrl = URL.createObjectURL(blob);
         }
 
-        if (!playUrl) {
+        if (!instUrl) {
           throw new Error("No instrumental audio returned from backend.");
         }
 
-        audioPlayer.src = playUrl;
-        downloadLink.href = playUrl;
-        playerPanel.classList.add("show");
-        statusText.textContent = "Vocal removed. Ready to play or download.";
-        await audioPlayer.play().catch(() => {});
+        instAudio.src = instUrl;
+        downloadInstLink.href = instUrl;
+
+        if (vocalUrl) {
+          vocalAudio.src = vocalUrl;
+          downloadVocalLink.href = vocalUrl;
+          downloadVocalLink.style.display = "inline-flex";
+        } else {
+          vocalAudio.removeAttribute("src");
+          downloadVocalLink.style.display = "none";
+        }
+
+        studioPanel.classList.add("show");
+        statusText.textContent = "Ready. Adjust Vocal & Instrumental sliders and press Play Mix.";
       } catch (err) {
         statusText.textContent =
-          `Could not process link (${err.message}). Connect a backend endpoint at ${REMOVE_VOCAL_API} for YouTube/remote vocal removal.`;
+          `Could not process link (${err.message}). Connect backend at ${REMOVE_VOCAL_API}.`;
       } finally {
         removeVocalBtn.disabled = false;
       }
@@ -247,6 +464,35 @@
     removeVocalBtn.onclick = handleRemoveVocal;
     linkInput.onkeydown = (e) => {
       if (e.key === "Enter") handleRemoveVocal();
+    };
+    playPauseBtn.onclick = togglePlayMix;
+    stopBtn.onclick = stopMix;
+
+    masterSlider.oninput = () => {
+      masterVal.textContent = `${Math.round(parseFloat(masterSlider.value) * 100)}%`;
+      updateGains();
+    };
+    vocalVolSlider.oninput = () => {
+      vocalVolVal.textContent = `${Math.round(parseFloat(vocalVolSlider.value) * 100)}%`;
+      updateGains();
+    };
+    instVolSlider.oninput = () => {
+      instVolVal.textContent = `${Math.round(parseFloat(instVolSlider.value) * 100)}%`;
+      updateGains();
+    };
+
+    muteVocalBtn.onclick = () => {
+      vocalMuted = !vocalMuted;
+      muteVocalBtn.classList.toggle("active", vocalMuted);
+      muteVocalBtn.textContent = vocalMuted ? "Muted" : "Mute";
+      updateGains();
+    };
+
+    muteInstBtn.onclick = () => {
+      instMuted = !instMuted;
+      muteInstBtn.classList.toggle("active", instMuted);
+      muteInstBtn.textContent = instMuted ? "Muted" : "Mute";
+      updateGains();
     };
   </script>
 </body>
