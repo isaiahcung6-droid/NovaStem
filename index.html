@@ -164,12 +164,13 @@
       width: 36px;
       height: 36px;
       border-radius: 9px;
-      background: var(--accent);
+      background: linear-gradient(135deg, #6366f1, #38bdf8);
       display: grid;
       place-items: center;
       font-weight: 800;
       font-size: 13px;
       color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
     }
 
     .brand-title {
@@ -286,31 +287,23 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at center, #202b3d 0%, #141b27 100%);
-      border: 1px solid #2e3d56;
-      border-radius: 12px;
-      padding: 8px 12px;
-      min-height: 118px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      background: radial-gradient(circle at 50% 45%, #233046 0%, #141b27 72%, #101620 100%);
+      border: 1px solid #334563;
+      border-radius: 14px;
+      padding: 10px 14px;
+      min-height: 156px;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 10px 24px rgba(0, 0, 0, 0.35);
     }
 
     .studio-logo-img {
-      max-height: 114px;
+      max-height: 148px;
       width: auto;
       max-width: 100%;
       object-fit: contain;
       border-radius: 10px;
-      filter: contrast(1.05) saturate(1.06);
-    }
-
-    .drop-hint {
-      border: 1px dashed var(--border);
-      border-radius: 10px;
-      padding: 14px;
-      text-align: center;
-      font-size: 12px;
-      color: var(--muted);
-      background: var(--bg);
+      filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45)) contrast(1.06) saturate(1.08);
     }
 
     .vis-wrap {
@@ -569,8 +562,6 @@
               />
             </div>
 
-            <div class="drop-hint">Drag &amp; drop MP3 / WAV / OGG file here, or click Load Audio File</div>
-
             <div class="row">
               <button class="primary" id="loadAudioFileBtn">Load Audio File</button>
               <button id="vocalCutBtn">Vocal Cut: OFF</button>
@@ -681,28 +672,37 @@
   <script>
     function buildRisingStarStudioLogoDataUrl() {
       const c = document.createElement("canvas");
-      c.width = 760;
-      c.height = 240;
+      c.width = 920;
+      c.height = 290;
       const g = c.getContext("2d");
 
-      // Soft dark studio backdrop
-      const bgGrad = g.createLinearGradient(0, 0, c.width, c.height);
-      bgGrad.addColorStop(0, "#192232");
-      bgGrad.addColorStop(0.5, "#141c29");
-      bgGrad.addColorStop(1, "#1b2537");
+      // Rich studio backdrop with subtle glow
+      const bgGrad = g.createRadialGradient(340, 145, 30, 460, 145, 520);
+      bgGrad.addColorStop(0, "#243249");
+      bgGrad.addColorStop(0.55, "#161f2e");
+      bgGrad.addColorStop(1, "#0f1520");
       g.fillStyle = bgGrad;
       g.fillRect(0, 0, c.width, c.height);
 
+      // Subtle decorative accent ring behind star
+      g.save();
+      g.strokeStyle = "rgba(56, 189, 248, 0.14)";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(312, 92, 76, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+
       // Left stars arc
       const leftStars = [
-        [52, 134, 8],
-        [68, 102, 9.5],
-        [94, 75, 11],
-        [128, 56, 12.5],
-        [72, 166, 9],
-        [108, 188, 10.5]
+        [68, 168, 9],
+        [86, 130, 11],
+        [116, 96, 12.5],
+        [154, 72, 14],
+        [90, 206, 10.5],
+        [130, 232, 12]
       ];
-      g.fillStyle = "#94a3b8";
+      g.fillStyle = "#cbd5e1";
       leftStars.forEach(([sx, sy, r]) => {
         drawStar(g, sx, sy, 5, r, r * 0.46, 0);
         g.fill();
@@ -710,13 +710,13 @@
 
       // Red swooshes behind star
       g.save();
-      g.strokeStyle = "#e11d48";
       g.lineCap = "round";
       [
-        [118, 162, 145, 92, 238, 86, 6.5],
-        [128, 176, 162, 114, 248, 106, 5.5],
-        [140, 190, 178, 138, 256, 128, 4.2]
+        [142, 202, 174, 114, 286, 108, 7.5],
+        [154, 218, 194, 140, 298, 130, 6.2],
+        [168, 234, 214, 168, 308, 156, 4.8]
       ].forEach(([x0, y0, cx, cy, x1, y1, lw]) => {
+        g.strokeStyle = "#f43f5e";
         g.beginPath();
         g.lineWidth = lw;
         g.moveTo(x0, y0);
@@ -725,72 +725,80 @@
       });
       g.restore();
 
-      // Main red rising star
+      // Main red rising star with clean highlight
       g.save();
-      const starGrad = g.createLinearGradient(255, 16, 255, 128);
-      starGrad.addColorStop(0, "#ff4d5e");
-      starGrad.addColorStop(1, "#b91c1c");
+      g.shadowColor = "rgba(244, 63, 94, 0.45)";
+      g.shadowBlur = 18;
+      const starGrad = g.createLinearGradient(312, 24, 312, 158);
+      starGrad.addColorStop(0, "#ff5c6c");
+      starGrad.addColorStop(0.55, "#e11d48");
+      starGrad.addColorStop(1, "#9f1239");
       g.fillStyle = starGrad;
-      drawStar(g, 258, 68, 5, 54, 23, -0.14);
+      drawStar(g, 312, 92, 5, 66, 28, -0.14);
       g.fill();
-      g.lineWidth = 2;
-      g.strokeStyle = "rgba(255,255,255,0.22)";
+      g.shadowBlur = 0;
+      g.lineWidth = 2.2;
+      g.strokeStyle = "rgba(255, 255, 255, 0.35)";
       g.stroke();
       g.restore();
 
       // Brand title: RISING STAR
       g.save();
-      g.font = '900 44px "Cooper Black", "Arial Black", Georgia, serif';
+      g.font = '900 54px "Cooper Black", "Arial Black", Georgia, serif';
       g.textBaseline = "middle";
-      g.fillStyle = "#f8fafc";
-      g.fillText("RISING STAR", 142, 145);
-      g.lineWidth = 1.5;
+      g.shadowColor = "rgba(0, 0, 0, 0.55)";
+      g.shadowBlur = 10;
+      g.fillStyle = "#ffffff";
+      g.fillText("RISING STAR", 172, 182);
+      g.shadowBlur = 0;
+      g.lineWidth = 1.6;
       g.strokeStyle = "#38bdf8";
-      g.strokeText("RISING STAR", 142, 145);
+      g.strokeText("RISING STAR", 172, 182);
       g.restore();
 
       // Subtitle: MUSIC STUDIO
       g.save();
-      g.font = '800 18px "Segoe UI", Roboto, sans-serif';
+      g.font = '800 22px "Segoe UI", Roboto, sans-serif';
+      g.letterSpacing = "2px";
       g.fillStyle = "#facc15";
-      g.fillText("MUSIC STUDIO", 218, 182);
+      g.fillText("MUSIC STUDIO", 268, 226);
       g.restore();
 
-      // Musical notes & staff lines on right-top
+      // Musical notes & staff lines on upper right
       g.save();
-      g.strokeStyle = "rgba(226, 232, 240, 0.45)";
-      g.lineWidth = 1.6;
+      g.strokeStyle = "rgba(226, 232, 240, 0.5)";
+      g.lineWidth = 1.8;
       for (let s = 0; s < 4; s++) {
         g.beginPath();
-        g.moveTo(318, 36 + s * 6);
-        g.bezierCurveTo(400, 18 + s * 5, 470, 56 + s * 5, 558, 34 + s * 6);
+        g.moveTo(385, 42 + s * 7);
+        g.bezierCurveTo(485, 20 + s * 6, 575, 66 + s * 6, 685, 40 + s * 7);
         g.stroke();
       }
-      g.fillStyle = "#fb923c";
-      drawNote(g, 355, 42, "#fb923c");
-      drawNote(g, 474, 48, "#a855f7");
-      drawNote(g, 526, 38, "#facc15");
+      drawNote(g, 432, 48, "#fb923c");
+      drawTrebleGlyph(g, 532, 56, "#c084fc");
+      drawNote(g, 582, 56, "#a855f7");
+      drawNote(g, 646, 44, "#facc15");
       g.restore();
 
       // Drum kit on right
-      drawDrumKit(g, 535, 118);
+      drawDrumKit(g, 658, 144);
 
       // Electric guitar on far right
-      drawGuitar(g, 668, 128);
+      drawGuitar(g, 818, 156);
 
       // EST. 2025 badge
       g.save();
-      g.fillStyle = "#1e293b";
+      g.fillStyle = "#172234";
       g.strokeStyle = "#38bdf8";
-      g.lineWidth = 1.5;
-      roundRect(g, 492, 168, 92, 26, 7);
+      g.lineWidth = 1.8;
+      roundRect(g, 606, 206, 108, 30, 8);
       g.fill();
       g.stroke();
       g.fillStyle = "#f8fafc";
-      g.font = '700 13px "Segoe UI", sans-serif';
+      g.font = '800 14px "Segoe UI", sans-serif';
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText("EST. 2025", 538, 181);
+      g.fillText("EST. 2025", 660, 221);
       g.restore();
 
       return c.toDataURL("image/png");
@@ -815,51 +823,78 @@
       g.save();
       g.fillStyle = color;
       g.strokeStyle = color;
-      g.lineWidth = 2.4;
+      g.lineWidth = 2.8;
       g.beginPath();
-      g.ellipse(x, y + 8, 6.5, 4.8, -0.35, 0, Math.PI * 2);
+      g.ellipse(x, y + 10, 7.5, 5.5, -0.35, 0, Math.PI * 2);
       g.fill();
       g.beginPath();
-      g.moveTo(x + 5.5, y + 7);
-      g.lineTo(x + 5.5, y - 14);
+      g.moveTo(x + 6.5, y + 8);
+      g.lineTo(x + 6.5, y - 16);
       g.stroke();
+      g.restore();
+    }
+
+    function drawTrebleGlyph(g, x, y, color) {
+      g.save();
+      g.strokeStyle = color;
+      g.fillStyle = color;
+      g.lineWidth = 2.6;
+      g.beginPath();
+      g.moveTo(x, y + 18);
+      g.bezierCurveTo(x - 10, y + 12, x - 8, y - 4, x + 3, y - 10);
+      g.bezierCurveTo(x + 11, y - 15, x + 8, y - 26, x + 1, y - 26);
+      g.bezierCurveTo(x - 4, y - 26, x - 2, y - 14, x + 2, y + 22);
+      g.stroke();
+      g.beginPath();
+      g.arc(x - 2, y + 21, 4.2, 0, Math.PI * 2);
+      g.fill();
       g.restore();
     }
 
     function drawDrumKit(g, cx, cy) {
       g.save();
-      // Cymbals
+      // Stands & cymbals
       g.strokeStyle = "#cbd5e1";
-      g.lineWidth = 2;
+      g.lineWidth = 2.4;
       g.beginPath();
-      g.moveTo(cx - 56, cy - 28);
-      g.lineTo(cx - 56, cy + 36);
-      g.moveTo(cx + 56, cy - 32);
-      g.lineTo(cx + 56, cy + 36);
+      g.moveTo(cx - 68, cy - 34);
+      g.lineTo(cx - 68, cy + 44);
+      g.moveTo(cx + 68, cy - 38);
+      g.lineTo(cx + 68, cy + 44);
       g.stroke();
 
-      g.fillStyle = "#94a3b8";
+      const cymLeft = g.createLinearGradient(cx - 96, cy - 38, cx - 40, cy - 30);
+      cymLeft.addColorStop(0, "#94a3b8");
+      cymLeft.addColorStop(0.5, "#f1f5f9");
+      cymLeft.addColorStop(1, "#64748b");
+      g.fillStyle = cymLeft;
       g.beginPath();
-      g.ellipse(cx - 56, cy - 28, 24, 5.5, -0.08, 0, Math.PI * 2);
-      g.fill();
-      g.beginPath();
-      g.ellipse(cx + 56, cy - 32, 22, 5, 0.08, 0, Math.PI * 2);
+      g.ellipse(cx - 68, cy - 34, 28, 6.5, -0.08, 0, Math.PI * 2);
       g.fill();
 
-      // Toms
+      const cymRight = g.createLinearGradient(cx + 42, cy - 42, cx + 94, cy - 34);
+      cymRight.addColorStop(0, "#64748b");
+      cymRight.addColorStop(0.5, "#f1f5f9");
+      cymRight.addColorStop(1, "#94a3b8");
+      g.fillStyle = cymRight;
+      g.beginPath();
+      g.ellipse(cx + 68, cy - 38, 26, 6, 0.08, 0, Math.PI * 2);
+      g.fill();
+
+      // Rack toms
       g.fillStyle = "#b45309";
-      g.fillRect(cx - 32, cy - 16, 24, 18);
-      g.fillRect(cx + 8, cy - 16, 24, 18);
+      g.fillRect(cx - 38, cy - 20, 28, 22);
+      g.fillRect(cx + 10, cy - 20, 28, 22);
       g.fillStyle = "#e2e8f0";
-      g.fillRect(cx - 32, cy - 17, 24, 4);
-      g.fillRect(cx + 8, cy - 17, 24, 4);
+      g.fillRect(cx - 38, cy - 21, 28, 4.5);
+      g.fillRect(cx + 10, cy - 21, 28, 4.5);
 
       // Bass drum
-      g.fillStyle = "#cbd5e1";
+      g.fillStyle = "#e2e8f0";
       g.beginPath();
-      g.arc(cx, cy + 14, 24, 0, Math.PI * 2);
+      g.arc(cx, cy + 16, 28, 0, Math.PI * 2);
       g.fill();
-      g.lineWidth = 3;
+      g.lineWidth = 3.5;
       g.strokeStyle = "#475569";
       g.stroke();
       g.restore();
@@ -869,18 +904,21 @@
       g.save();
       g.translate(x, y);
       g.rotate(-0.24);
-      g.strokeStyle = "#cbd5e1";
-      g.lineWidth = 4;
+      g.strokeStyle = "#e2e8f0";
+      g.lineWidth = 4.5;
       g.beginPath();
-      g.moveTo(0, 8);
-      g.lineTo(0, -48);
+      g.moveTo(0, 10);
+      g.lineTo(0, -56);
       g.stroke();
 
-      g.fillStyle = "#9333ea";
+      const bodyGrad = g.createLinearGradient(-20, 0, 20, 42);
+      bodyGrad.addColorStop(0, "#c084fc");
+      bodyGrad.addColorStop(1, "#7e22ce");
+      g.fillStyle = bodyGrad;
       g.beginPath();
-      g.ellipse(0, 18, 16, 21, 0, 0, Math.PI * 2);
+      g.ellipse(0, 22, 19, 25, 0, 0, Math.PI * 2);
       g.fill();
-      g.lineWidth = 2;
+      g.lineWidth = 2.2;
       g.strokeStyle = "#f8fafc";
       g.stroke();
       g.restore();
