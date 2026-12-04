@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NovaStem — Rising Star Music Studio</title>
-  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
   <style>
     :root {
       --bg: #0c1017;
@@ -535,18 +534,15 @@
       <div class="top-grid">
         <section class="card" id="loaderCard">
           <div class="card-head">
-            <h2>AI Stem Separator &amp; Loader</h2>
+            <h2>Audio Loader &amp; Vocal Cut</h2>
             <span class="muted" id="statusText">Load an MP3 / audio file to mix</span>
           </div>
 
           <div class="stack">
             <div class="drop-hint">Drag &amp; drop MP3 / WAV / OGG file here, or click Load Audio File</div>
 
-            <input id="modelUrlInput" type="text" placeholder="Optional: ONNX Stem Model URL (.onnx) or leave empty for fallback" />
-
             <div class="row">
               <button class="primary" id="loadAudioFileBtn">Load Audio File</button>
-              <button id="runAiSplitBtn">AI Stem Split</button>
               <button id="vocalCutBtn">Vocal Cut: OFF</button>
               <button id="resetMixBtn">Reset Mix</button>
               <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
@@ -580,16 +576,16 @@
             <div class="row" style="gap:10px;">
               <div class="range-item">
                 <span>Speed</span>
-                <button type="button" class="mini-step" id="speedDownBtn" title="Decrease Speed">-</button>
-                <input id="speedSlider" type="range" min="0.6" max="1.4" step="0.02" value="1" />
-                <button type="button" class="mini-step" id="speedUpBtn" title="Increase Speed">+</button>
+                <button type="button" class="mini-step" id="speedDownBtn" title="Decrease Speed by 1%">-</button>
+                <input id="speedSlider" type="range" min="0.6" max="1.4" step="0.01" value="1" />
+                <button type="button" class="mini-step" id="speedUpBtn" title="Increase Speed by 1%">+</button>
                 <span id="speedVal">1.00x</span>
               </div>
               <div class="range-item">
                 <span>Master</span>
-                <button type="button" class="mini-step" id="masterDownBtn" title="Decrease Master">-</button>
-                <input id="masterVolSlider" type="range" min="0" max="1.5" step="0.02" value="1" />
-                <button type="button" class="mini-step" id="masterUpBtn" title="Increase Master">+</button>
+                <button type="button" class="mini-step" id="masterDownBtn" title="Decrease Master by 1%">-</button>
+                <input id="masterVolSlider" type="range" min="0" max="1.5" step="0.01" value="1" />
+                <button type="button" class="mini-step" id="masterUpBtn" title="Increase Master by 1%">+</button>
                 <span id="masterVolVal">100%</span>
               </div>
             </div>
@@ -605,21 +601,21 @@
             <div class="range-item">
               <span>Delay</span>
               <button type="button" class="mini-step" id="delayMixDownBtn">-</button>
-              <input id="delayMixSlider" type="range" min="0" max="1" step="0.02" value="0" />
+              <input id="delayMixSlider" type="range" min="0" max="1" step="0.01" value="0" />
               <button type="button" class="mini-step" id="delayMixUpBtn">+</button>
               <span id="delayMixVal">0%</span>
             </div>
             <div class="range-item">
               <span>Feedback</span>
               <button type="button" class="mini-step" id="delayFbDownBtn">-</button>
-              <input id="delayFbSlider" type="range" min="0" max="0.85" step="0.02" value="0.35" />
+              <input id="delayFbSlider" type="range" min="0" max="0.85" step="0.01" value="0.35" />
               <button type="button" class="mini-step" id="delayFbUpBtn">+</button>
               <span id="delayFbVal">35%</span>
             </div>
             <div class="range-item">
               <span>Reverb</span>
               <button type="button" class="mini-step" id="reverbMixDownBtn">-</button>
-              <input id="reverbMixSlider" type="range" min="0" max="1" step="0.02" value="0" />
+              <input id="reverbMixSlider" type="range" min="0" max="1" step="0.01" value="0" />
               <button type="button" class="mini-step" id="reverbMixUpBtn">+</button>
               <span id="reverbMixVal">0%</span>
             </div>
@@ -815,7 +811,7 @@
       { name: "Bass", vol: 0.45, pan: 0, muted: false, delayMuted: true, reverbMuted: true, bandType: "lowpass", freq: 220, q: 0.8 },
       { name: "Lead Guitar", vol: 0.25, pan: 0.25, muted: false, delayMuted: false, reverbMuted: false, bandType: "peaking", freq: 2200, q: 1.2 },
       { name: "Keyboard 🎹", vol: 0.25, pan: -0.25, muted: false, delayMuted: false, reverbMuted: false, bandType: "peaking", freq: 850, q: 1.0 },
-      { name: "Instrumental", vol: 0.0, pan: 0, muted: true, delayMuted: false, reverbMuted: false, bandType: "allpass", freq: 1000, q: 1.0 }
+      { name: "Instrumental", vol: 1.0, pan: 0, muted: true, delayMuted: false, reverbMuted: false, bandType: "peaking", freq: 1350, q: 0.9 }
     ];
 
     let audioCtx = null;
@@ -836,7 +832,6 @@
     let startTime = 0;
     let pauseOffset = 0;
     let vocalCutEnabled = false;
-    let aiStemsApplied = false;
     let semitoneShift = 0;
     let sourceBuffer = null;
     let vocalCutBuffer = null;
@@ -882,7 +877,6 @@
     function applyKeyNaturalnessCurve(ctx, warmthNode, deHarshNode) {
       if (!ctx || !warmthNode || !deHarshNode) return;
       const now = ctx.currentTime;
-      // When pitching up (+st), harmonics shift up and can sound thin/harsh; tame highs & add subtle warmth
       const highCutDb = semitoneShift > 0 ? -Math.min(7.5, semitoneShift * 1.15) : Math.min(2.5, Math.abs(semitoneShift) * 0.35);
       const lowWarmDb = semitoneShift > 0 ? Math.min(3.5, semitoneShift * 0.5) : 0;
       warmthNode.gain.setTargetAtTime(lowWarmDb, now, 0.02);
@@ -952,7 +946,7 @@
 
     function buildTrackGraph(ctx, t, targetDryBus, targetDelayBus, targetReverbBus) {
       const bandFilter = ctx.createBiquadFilter();
-      bandFilter.type = aiStemsApplied ? "allpass" : t.bandType;
+      bandFilter.type = t.bandType;
       bandFilter.frequency.value = t.bandFreq;
       bandFilter.Q.value = t.bandQ;
 
@@ -1123,11 +1117,7 @@
       isPlaying = true;
       document.getElementById("visHint").style.display = "none";
       document.getElementById("playBtn").textContent = "Pause";
-      document.getElementById("statusText").textContent = aiStemsApplied
-        ? "Playing AI Stems"
-        : vocalCutEnabled
-        ? "Auto Playing Vocal Cut"
-        : "Auto Playing";
+      document.getElementById("statusText").textContent = vocalCutEnabled ? "Auto Playing Vocal Cut" : "Auto Playing";
     }
 
     function pauseMix() {
@@ -1175,71 +1165,28 @@
       return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
-    function makeCenterVocalCutBuffer(buf) {
-      if (!buf || buf.numberOfChannels < 2) return buf;
-      const out = audioCtx.createBuffer(2, buf.length, buf.sampleRate);
-      const lIn = buf.getChannelData(0);
-      const rIn = buf.getChannelData(1);
-      const lOut = out.getChannelData(0);
-      const rOut = out.getChannelData(1);
-      for (let i = 0; i < buf.length; i++) {
-        const side = 0.5 * (lIn[i] - rIn[i]);
-        lOut[i] = side;
-        rOut[i] = -side;
+    // Vocal-range ducked stereo buffer so instrumental/backing stays audible without muting the full mix
+    function makeVocalCutBuffer(buf) {
+      if (!buf || !audioCtx) return buf;
+      const channels = buf.numberOfChannels;
+      const out = audioCtx.createBuffer(channels, buf.length, buf.sampleRate);
+      for (let ch = 0; ch < channels; ch++) {
+        const src = buf.getChannelData(ch);
+        const dst = out.getChannelData(ch);
+        // Smooth 1-pole vocal band (~300 Hz - 3.4 kHz) attenuation
+        let lpVocal = 0;
+        let hpLow = 0;
+        const aVocal = 1 - Math.exp(-2 * Math.PI * 3400 / buf.sampleRate);
+        const aLow = 1 - Math.exp(-2 * Math.PI * 300 / buf.sampleRate);
+        for (let i = 0; i < buf.length; i++) {
+          const x = src[i];
+          lpVocal += aVocal * (x - lpVocal);
+          hpLow += aLow * (lpVocal - hpLow);
+          const vocalBand = lpVocal - hpLow;
+          dst[i] = x - 0.65 * vocalBand;
+        }
       }
       return out;
-    }
-
-    async function runAiStemSeparation() {
-      if (!sourceBuffer) {
-        document.getElementById("statusText").textContent = "Load an audio file first";
-        return;
-      }
-      const modelUrl = document.getElementById("modelUrlInput").value.trim();
-      if (!modelUrl || typeof ort === "undefined") {
-        document.getElementById("statusText").textContent = "No valid .onnx model URL provided (using fallback mix)";
-        return;
-      }
-
-      try {
-        document.getElementById("statusText").textContent = "Loading ONNX AI Stem Model...";
-        const session = await ort.InferenceSession.create(modelUrl);
-        const inputName = session.inputNames[0];
-        const outputName = session.outputNames[0];
-
-        const channels = Math.min(2, sourceBuffer.numberOfChannels);
-        const len = sourceBuffer.length;
-        const tensorData = new Float32Array(channels * len);
-        for (let ch = 0; ch < channels; ch++) {
-          tensorData.set(sourceBuffer.getChannelData(ch), ch * len);
-        }
-
-        const inputTensor = new ort.Tensor("float32", tensorData, [1, channels, len]);
-        document.getElementById("statusText").textContent = "Running AI Stem Separation...";
-        const results = await session.run({ [inputName]: inputTensor });
-        const outTensor = results[outputName];
-        const stemCount = outTensor.dims[1] || 4;
-
-        for (let s = 0; s < Math.min(stemCount, 5); s++) {
-          const stemBuf = audioCtx.createBuffer(channels, len, sourceBuffer.sampleRate);
-          for (let ch = 0; ch < channels; ch++) {
-            const dst = stemBuf.getChannelData(ch);
-            const offset = s * channels * len + ch * len;
-            dst.set(outTensor.data.subarray(offset, offset + len));
-          }
-          tracks[s].buffer = stemBuf;
-          tracks[s].muted = false;
-          tracks[s].volume = 1.0;
-        }
-
-        aiStemsApplied = true;
-        refreshAllTracks();
-        renderTracksUI();
-        document.getElementById("statusText").textContent = "AI Stems Ready";
-        await playMix(getCurrentTrackTime());
-      } catch (err) {
-        document.getElementById("statusText").textContent = "AI model load/run failed — check .onnx URL/CORS";
-      }
     }
 
     function applyVocalCutMode() {
@@ -1247,30 +1194,28 @@
       btn.textContent = `Vocal Cut: ${vocalCutEnabled ? "ON" : "OFF"}`;
       btn.classList.toggle("active", vocalCutEnabled);
 
-      if (!aiStemsApplied) {
-        tracks[0].buffer = sourceBuffer;
-        tracks[0].muted = vocalCutEnabled;
-        tracks[0].volume = vocalCutEnabled ? 0 : Math.max(tracks[0].volume, 1.0);
+      tracks[0].buffer = sourceBuffer;
+      tracks[0].muted = vocalCutEnabled;
+      tracks[0].volume = vocalCutEnabled ? 0 : Math.max(tracks[0].volume, 1.0);
 
-        for (let i = 1; i <= 4; i++) {
-          tracks[i].buffer = sourceBuffer;
-          if (vocalCutEnabled) {
-            if (!tracks[i].muted && tracks[i].volume > 0) {
-              tracks[i]._preCutMuted = tracks[i].muted;
-              tracks[i]._preCutVol = tracks[i].volume;
-            }
-            tracks[i].muted = true;
-            tracks[i].volume = 0;
-          } else {
-            tracks[i].muted = Boolean(tracks[i]._preCutMuted);
-            tracks[i].volume = tracks[i]._preCutVol > 0 ? tracks[i]._preCutVol : STEM_CONFIG[i].vol;
+      for (let i = 1; i <= 4; i++) {
+        tracks[i].buffer = sourceBuffer;
+        if (vocalCutEnabled) {
+          if (!tracks[i].muted && tracks[i].volume > 0) {
+            tracks[i]._preCutMuted = tracks[i].muted;
+            tracks[i]._preCutVol = tracks[i].volume;
           }
+          tracks[i].muted = true;
+          tracks[i].volume = 0;
+        } else {
+          tracks[i].muted = Boolean(tracks[i]._preCutMuted);
+          tracks[i].volume = tracks[i]._preCutVol > 0 ? tracks[i]._preCutVol : STEM_CONFIG[i].vol;
         }
-
-        tracks[5].buffer = vocalCutBuffer;
-        tracks[5].muted = !vocalCutEnabled;
-        tracks[5].volume = vocalCutEnabled ? 1.0 : 0.0;
       }
+
+      tracks[5].buffer = vocalCutBuffer;
+      tracks[5].muted = !vocalCutEnabled;
+      tracks[5].volume = vocalCutEnabled ? 1.0 : 0.0;
 
       refreshAllTracks();
       renderTracksUI();
@@ -1330,7 +1275,6 @@
 
     function resetMixSettings() {
       vocalCutEnabled = false;
-      aiStemsApplied = false;
       semitoneShift = 0;
       document.getElementById("keyShiftVal").textContent = formatKeyShift(0);
 
@@ -1378,9 +1322,8 @@
       initAudio();
       if (audioCtx.state === "suspended") await audioCtx.resume();
       stopMix();
-      aiStemsApplied = false;
       sourceBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-      vocalCutBuffer = makeCenterVocalCutBuffer(sourceBuffer);
+      vocalCutBuffer = makeVocalCutBuffer(sourceBuffer);
       const dur = getMaxDuration();
       const seekSlider = document.getElementById("seekSlider");
       seekSlider.max = String(dur > 0 ? dur : 100);
@@ -1525,9 +1468,9 @@
           <div class="slider-line">
             <span>Vol</span>
             <div class="row" style="gap:4px;">
-              <button type="button" class="mini-step vol-down-btn">-</button>
-              <input class="vol-slider" type="range" min="0" max="1.5" step="0.02" value="${t.volume}" />
-              <button type="button" class="mini-step vol-up-btn">+</button>
+              <button type="button" class="mini-step vol-down-btn" title="Decrease Vol by 1%">-</button>
+              <input class="vol-slider" type="range" min="0" max="1.5" step="0.01" value="${t.volume}" />
+              <button type="button" class="mini-step vol-up-btn" title="Increase Vol by 1%">+</button>
             </div>
             <span class="vol-lbl">${Math.round(t.volume * 100)}%</span>
           </div>
@@ -1535,7 +1478,7 @@
             <span>Pan</span>
             <div class="row" style="gap:4px;">
               <button type="button" class="mini-step pan-down-btn">-</button>
-              <input class="pan-slider" type="range" min="-1" max="1" step="0.05" value="${t.pan}" />
+              <input class="pan-slider" type="range" min="-1" max="1" step="0.01" value="${t.pan}" />
               <button type="button" class="mini-step pan-up-btn">+</button>
             </div>
             <span class="pan-lbl">${t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.abs(Math.round(t.pan * 100))}` : `R${Math.round(t.pan * 100)}`}</span>
@@ -1616,12 +1559,12 @@
           renderTracksUI();
         };
         el.querySelector(".vol-slider").oninput = (e) => setTrackVol(parseFloat(e.target.value) || 0);
-        el.querySelector(".vol-down-btn").onclick = () => setTrackVol(t.volume - 0.05);
-        el.querySelector(".vol-up-btn").onclick = () => setTrackVol(t.volume + 0.05);
+        el.querySelector(".vol-down-btn").onclick = () => setTrackVol(t.volume - 0.01);
+        el.querySelector(".vol-up-btn").onclick = () => setTrackVol(t.volume + 0.01);
 
         el.querySelector(".pan-slider").oninput = (e) => setTrackPan(parseFloat(e.target.value) || 0);
-        el.querySelector(".pan-down-btn").onclick = () => setTrackPan(t.pan - 0.1);
-        el.querySelector(".pan-up-btn").onclick = () => setTrackPan(t.pan + 0.1);
+        el.querySelector(".pan-down-btn").onclick = () => setTrackPan(t.pan - 0.01);
+        el.querySelector(".pan-up-btn").onclick = () => setTrackPan(t.pan + 0.01);
 
         el.querySelector(".low-slider").oninput = (e) => {
           t.low = parseFloat(e.target.value) || 0;
@@ -1764,31 +1707,30 @@
     document.getElementById("playBtn").onclick = () => (isPlaying ? pauseMix() : playMix());
     document.getElementById("stopBtn").onclick = stopMix;
     document.getElementById("exportWavBtn").onclick = exportMixToWav;
-    document.getElementById("runAiSplitBtn").onclick = runAiStemSeparation;
     document.getElementById("vocalCutBtn").onclick = () => {
       vocalCutEnabled = !vocalCutEnabled;
       applyVocalCutMode();
     };
 
     document.getElementById("speedSlider").oninput = (e) => updateSpeedValue(parseFloat(e.target.value) || 1, e.target);
-    document.getElementById("speedDownBtn").onclick = () => stepSlider("speedSlider", -0.05, 0.6, 1.4, 2, updateSpeedValue);
-    document.getElementById("speedUpBtn").onclick = () => stepSlider("speedSlider", 0.05, 0.6, 1.4, 2, updateSpeedValue);
+    document.getElementById("speedDownBtn").onclick = () => stepSlider("speedSlider", -0.01, 0.6, 1.4, 2, updateSpeedValue);
+    document.getElementById("speedUpBtn").onclick = () => stepSlider("speedSlider", 0.01, 0.6, 1.4, 2, updateSpeedValue);
 
     document.getElementById("masterVolSlider").oninput = (e) => updateMasterValue(parseFloat(e.target.value) || 0);
-    document.getElementById("masterDownBtn").onclick = () => stepSlider("masterVolSlider", -0.05, 0, 1.5, 2, updateMasterValue);
-    document.getElementById("masterUpBtn").onclick = () => stepSlider("masterVolSlider", 0.05, 0, 1.5, 2, updateMasterValue);
+    document.getElementById("masterDownBtn").onclick = () => stepSlider("masterVolSlider", -0.01, 0, 1.5, 2, updateMasterValue);
+    document.getElementById("masterUpBtn").onclick = () => stepSlider("masterVolSlider", 0.01, 0, 1.5, 2, updateMasterValue);
 
     document.getElementById("delayMixSlider").oninput = (e) => updateDelayMixValue(parseFloat(e.target.value) || 0);
-    document.getElementById("delayMixDownBtn").onclick = () => stepSlider("delayMixSlider", -0.05, 0, 1, 2, updateDelayMixValue);
-    document.getElementById("delayMixUpBtn").onclick = () => stepSlider("delayMixSlider", 0.05, 0, 1, 2, updateDelayMixValue);
+    document.getElementById("delayMixDownBtn").onclick = () => stepSlider("delayMixSlider", -0.01, 0, 1, 2, updateDelayMixValue);
+    document.getElementById("delayMixUpBtn").onclick = () => stepSlider("delayMixSlider", 0.01, 0, 1, 2, updateDelayMixValue);
 
     document.getElementById("delayFbSlider").oninput = (e) => updateDelayFbValue(parseFloat(e.target.value) || 0);
-    document.getElementById("delayFbDownBtn").onclick = () => stepSlider("delayFbSlider", -0.05, 0, 0.85, 2, updateDelayFbValue);
-    document.getElementById("delayFbUpBtn").onclick = () => stepSlider("delayFbSlider", 0.05, 0, 0.85, 2, updateDelayFbValue);
+    document.getElementById("delayFbDownBtn").onclick = () => stepSlider("delayFbSlider", -0.01, 0, 0.85, 2, updateDelayFbValue);
+    document.getElementById("delayFbUpBtn").onclick = () => stepSlider("delayFbSlider", 0.01, 0, 0.85, 2, updateDelayFbValue);
 
     document.getElementById("reverbMixSlider").oninput = (e) => updateReverbMixValue(parseFloat(e.target.value) || 0);
-    document.getElementById("reverbMixDownBtn").onclick = () => stepSlider("reverbMixSlider", -0.05, 0, 1, 2, updateReverbMixValue);
-    document.getElementById("reverbMixUpBtn").onclick = () => stepSlider("reverbMixSlider", 0.05, 0, 1, 2, updateReverbMixValue);
+    document.getElementById("reverbMixDownBtn").onclick = () => stepSlider("reverbMixSlider", -0.01, 0, 1, 2, updateReverbMixValue);
+    document.getElementById("reverbMixUpBtn").onclick = () => stepSlider("reverbMixSlider", 0.01, 0, 1, 2, updateReverbMixValue);
 
     syncScreenState();
     renderTracksUI();
