@@ -504,7 +504,7 @@
 
             <div class="row">
               <button class="primary" id="loadAudioFileBtn">Load Audio File</button>
-              <button id="vocalCutBtn">Vocal Cut: ON</button>
+              <button id="vocalCutBtn">Vocal Cut: OFF</button>
               <button id="resetMixBtn">Reset Mix</button>
               <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
               <span class="muted" id="trackTitleLabel">No track loaded</span>
@@ -734,9 +734,9 @@
     let isPlaying = false;
     let startTime = 0;
     let pauseOffset = 0;
-    let vocalCutEnabled = true;
-    let vocalBuffer = null;
-    let instrumentalBuffer = null;
+    let vocalCutEnabled = false;
+    let sourceBuffer = null;
+    let vocalCutBuffer = null;
 
     const tracks = STEM_NAMES.map((name, idx) => ({
       id: idx,
@@ -748,12 +748,12 @@
       lowEq: null,
       midEq: null,
       highEq: null,
-      volume: idx === 0 ? 0.0 : 1.0,
+      volume: idx === 0 ? 1.0 : 0.0,
       pan: idx === 3 ? 0.25 : idx === 4 ? -0.25 : 0,
       low: 0,
       mid: 0,
       high: 0,
-      muted: idx === 0,
+      muted: idx !== 0,
       solo: false
     }));
 
@@ -801,11 +801,12 @@
       if (!audioCtx || !t.gainNode) return;
       const anySolo = tracks.some((tr) => tr.solo);
       const audible = !t.muted && (!anySolo || t.solo);
-      t.gainNode.gain.setTargetAtTime(audible ? t.volume : 0, audioCtx.currentTime, 0.015);
-      t.panNode.pan.setTargetAtTime(t.pan, audioCtx.currentTime, 0.01);
-      t.lowEq.gain.setTargetAtTime(t.low, audioCtx.currentTime, 0.01);
-      t.midEq.gain.setTargetAtTime(t.mid, audioCtx.currentTime, 0.01);
-      t.highEq.gain.setTargetAtTime(t.high, audioCtx.currentTime, 0.01);
+      const safeVol = audible ? Math.max(0, Math.min(1.5, t.volume)) : 0;
+      t.gainNode.gain.setTargetAtTime(safeVol, audioCtx.currentTime, 0.02);
+      t.panNode.pan.setTargetAtTime(t.pan, audioCtx.currentTime, 0.015);
+      t.lowEq.gain.setTargetAtTime(t.low, audioCtx.currentTime, 0.015);
+      t.midEq.gain.setTargetAtTime(t.mid, audioCtx.currentTime, 0.015);
+      t.highEq.gain.setTargetAtTime(t.high, audioCtx.currentTime, 0.015);
     }
 
     function refreshAllTracks() {
@@ -865,7 +866,7 @@
       isPlaying = true;
       document.getElementById("visHint").style.display = "none";
       document.getElementById("playBtn").textContent = "Pause";
-      document.getElementById("statusText").textContent = vocalCutEnabled ? "Auto Playing Vocal Cut Mix" : "Auto Playing Mix";
+      document.getElementById("statusText").textContent = vocalCutEnabled ? "Auto Playing Vocal Cut" : "Auto Playing";
     }
 
     function pauseMix() {
@@ -912,26 +913,30 @@
       btn.textContent = `Vocal Cut: ${vocalCutEnabled ? "ON" : "OFF"}`;
       btn.classList.toggle("active", vocalCutEnabled);
 
-      tracks[0].buffer = vocalBuffer;
+      tracks[0].buffer = vocalCutEnabled ? null : sourceBuffer;
       tracks[0].muted = vocalCutEnabled;
-      tracks[5].buffer = instrumentalBuffer || (vocalBuffer && vocalCutEnabled ? makeCenterVocalCutBuffer(vocalBuffer) : null);
-      tracks[5].muted = false;
+      tracks[0].volume = vocalCutEnabled ? 0 : Math.max(tracks[0].volume, 1.0);
+
+      tracks[5].buffer = vocalCutEnabled ? vocalCutBuffer : null;
+      tracks[5].muted = !vocalCutEnabled;
+      tracks[5].volume = vocalCutEnabled ? 1.0 : 0.0;
 
       refreshAllTracks();
       renderTracksUI();
-      if (isPlaying || getMaxDuration() > 0) {
+      if (getMaxDuration() > 0) {
         playMix(getCurrentTrackTime());
       }
     }
 
     function resetMixSettings() {
+      vocalCutEnabled = false;
       tracks.forEach((t, idx) => {
-        t.volume = idx === 0 ? 0.0 : 1.0;
+        t.volume = idx === 0 ? 1.0 : 0.0;
         t.pan = idx === 3 ? 0.25 : idx === 4 ? -0.25 : 0;
         t.low = 0;
         t.mid = 0;
         t.high = 0;
-        t.muted = idx === 0 ? vocalCutEnabled : false;
+        t.muted = idx !== 0;
         t.solo = false;
       });
 
@@ -941,11 +946,7 @@
       document.getElementById("masterVolSlider").value = "1";
       document.getElementById("masterVolVal").textContent = "100%";
 
-      refreshAllTracks();
-      renderTracksUI();
-      if (getMaxDuration() > 0) {
-        playMix(getCurrentTrackTime());
-      }
+      applyVocalCutMode();
       document.getElementById("statusText").textContent = "Mix settings reset";
     }
 
@@ -953,8 +954,8 @@
       initAudio();
       if (audioCtx.state === "suspended") await audioCtx.resume();
       stopMix();
-      vocalBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-      instrumentalBuffer = makeCenterVocalCutBuffer(vocalBuffer);
+      sourceBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+      vocalCutBuffer = makeCenterVocalCutBuffer(sourceBuffer);
       document.getElementById("trackTitleLabel").textContent = titleText || "Audio Loaded";
       applyVocalCutMode();
       document.getElementById("visHint").style.display = "none";
@@ -1137,6 +1138,11 @@
         };
         el.querySelector(".vol-slider").oninput = (e) => {
           t.volume = parseFloat(e.target.value);
+          if (t.volume > 0 && t.muted) {
+            t.muted = false;
+            el.querySelector(".mute-btn").classList.remove("active");
+            el.querySelector(".track-state").textContent = t.buffer ? "Active" : "Empty";
+          }
           el.querySelector(".vol-lbl").textContent = `${Math.round(t.volume * 100)}%`;
           applyTrackParams(t);
         };
@@ -1192,7 +1198,7 @@
       } else {
         const bars = 64;
         const barW = canvas.width / bars;
-        const hasAudio = Boolean(instrumentalBuffer || vocalBuffer);
+        const hasAudio = Boolean(sourceBuffer || vocalCutBuffer);
         for (let i = 0; i < bars; i++) {
           const h = hasAudio ? 16 + Math.abs(Math.sin(i * 0.35)) * 28 : 10 + Math.abs(Math.sin(i * 0.25)) * 12;
           ctx2d.fillStyle = hasAudio ? "rgba(99, 102, 241, 0.45)" : "#1e2636";
