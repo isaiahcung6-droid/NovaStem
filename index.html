@@ -261,32 +261,17 @@
 
     .stack {
       display: grid;
-      gap: 10px;
+      gap: 12px;
     }
 
     .drop-hint {
       border: 1px dashed var(--border);
       border-radius: 10px;
-      padding: 12px;
+      padding: 18px 14px;
       text-align: center;
       font-size: 12px;
       color: var(--muted);
       background: var(--bg);
-    }
-
-    .tool-box {
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      display: grid;
-      gap: 8px;
-    }
-
-    .tool-title {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text);
     }
 
     .vis-wrap {
@@ -296,7 +281,7 @@
 
     canvas {
       width: 100%;
-      height: 110px;
+      height: 120px;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -524,16 +509,6 @@
               <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
               <span class="muted" id="trackTitleLabel">No track loaded</span>
             </div>
-
-            <div class="tool-box">
-              <div class="tool-title">A-B Loop Section</div>
-              <div class="row">
-                <button id="setLoopABtn">Set A</button>
-                <button id="setLoopBBtn">Set B</button>
-                <button id="toggleLoopBtn">Loop: OFF</button>
-                <span class="muted" id="loopRangeLabel">A: --:-- • B: --:--</span>
-              </div>
-            </div>
           </div>
         </section>
 
@@ -544,7 +519,7 @@
           </div>
 
           <div class="vis-wrap">
-            <canvas id="visualizer" width="600" height="110"></canvas>
+            <canvas id="visualizer" width="600" height="120"></canvas>
             <div class="vis-hint" id="visHint">Load an MP3 / audio file to start mixing</div>
           </div>
 
@@ -566,15 +541,6 @@
                 <input id="masterVolSlider" type="range" min="0" max="1.5" step="0.02" value="1" />
                 <span id="masterVolVal">100%</span>
               </div>
-            </div>
-          </div>
-
-          <div class="tool-box">
-            <div class="tool-title">Fade In / Fade Out</div>
-            <div class="row">
-              <button id="fadeInBtn">Fade In: OFF</button>
-              <button id="fadeOutBtn">Fade Out: OFF</button>
-              <span class="muted" id="fadeInfoLabel">3s smooth start / end</span>
             </div>
           </div>
         </section>
@@ -772,13 +738,6 @@
     let vocalBuffer = null;
     let instrumentalBuffer = null;
 
-    let loopA = null;
-    let loopB = null;
-    let loopEnabled = false;
-    let fadeInEnabled = false;
-    let fadeOutEnabled = false;
-    const FADE_SECONDS = 3;
-
     const tracks = STEM_NAMES.map((name, idx) => ({
       id: idx,
       name,
@@ -838,31 +797,19 @@
       });
     }
 
-    function getFadeMultiplierAt(curSec, totalDur) {
-      let mult = 1;
-      if (fadeInEnabled && curSec < FADE_SECONDS) {
-        mult *= Math.max(0, Math.min(1, curSec / FADE_SECONDS));
-      }
-      if (fadeOutEnabled && totalDur > 0 && curSec > totalDur - FADE_SECONDS) {
-        mult *= Math.max(0, Math.min(1, (totalDur - curSec) / FADE_SECONDS));
-      }
-      return mult;
-    }
-
-    function applyTrackParams(t, fadeMult = 1) {
+    function applyTrackParams(t) {
       if (!audioCtx || !t.gainNode) return;
       const anySolo = tracks.some((tr) => tr.solo);
       const audible = !t.muted && (!anySolo || t.solo);
-      const targetVol = audible ? t.volume * fadeMult : 0;
-      t.gainNode.gain.setTargetAtTime(targetVol, audioCtx.currentTime, 0.015);
+      t.gainNode.gain.setTargetAtTime(audible ? t.volume : 0, audioCtx.currentTime, 0.015);
       t.panNode.pan.setTargetAtTime(t.pan, audioCtx.currentTime, 0.01);
       t.lowEq.gain.setTargetAtTime(t.low, audioCtx.currentTime, 0.01);
       t.midEq.gain.setTargetAtTime(t.mid, audioCtx.currentTime, 0.01);
       t.highEq.gain.setTargetAtTime(t.high, audioCtx.currentTime, 0.01);
     }
 
-    function refreshAllTracks(fadeMult = 1) {
-      tracks.forEach((t) => applyTrackParams(t, fadeMult));
+    function refreshAllTracks() {
+      tracks.forEach(applyTrackParams);
     }
 
     function getMaxDuration() {
@@ -873,23 +820,6 @@
       if (!isPlaying || !audioCtx) return pauseOffset;
       const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
       return Math.max(0, (audioCtx.currentTime - startTime) * speed);
-    }
-
-    function updateLoopUI() {
-      document.getElementById("loopRangeLabel").textContent =
-        `A: ${loopA !== null ? fmtTime(loopA) : "--:--"} • B: ${loopB !== null ? fmtTime(loopB) : "--:--"}`;
-      const btn = document.getElementById("toggleLoopBtn");
-      btn.textContent = `Loop: ${loopEnabled ? "ON" : "OFF"}`;
-      btn.classList.toggle("active", loopEnabled);
-    }
-
-    function updateFadeUI() {
-      const inBtn = document.getElementById("fadeInBtn");
-      const outBtn = document.getElementById("fadeOutBtn");
-      inBtn.textContent = `Fade In: ${fadeInEnabled ? "ON" : "OFF"}`;
-      outBtn.textContent = `Fade Out: ${fadeOutEnabled ? "ON" : "OFF"}`;
-      inBtn.classList.toggle("active", fadeInEnabled);
-      outBtn.classList.toggle("active", fadeOutEnabled);
     }
 
     function stopSources() {
@@ -914,14 +844,11 @@
       }
 
       stopSources();
+      refreshAllTracks();
+
       const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
       const rawOffset = customOffset !== null ? customOffset : pauseOffset;
-      let offset = Math.max(0, rawOffset % dur);
-      if (loopEnabled && loopA !== null && loopB !== null && loopB > loopA && offset >= loopB) {
-        offset = loopA;
-      }
-
-      refreshAllTracks(getFadeMultiplierAt(offset, dur));
+      const offset = Math.max(0, rawOffset % dur);
 
       tracks.forEach((t) => {
         if (!t.buffer) return;
@@ -938,7 +865,7 @@
       isPlaying = true;
       document.getElementById("visHint").style.display = "none";
       document.getElementById("playBtn").textContent = "Pause";
-      document.getElementById("statusText").textContent = vocalCutEnabled ? "Playing Vocal Cut Mix" : "Playing Mix";
+      document.getElementById("statusText").textContent = vocalCutEnabled ? "Auto Playing Vocal Cut Mix" : "Auto Playing Mix";
     }
 
     function pauseMix() {
@@ -954,7 +881,6 @@
       stopSources();
       isPlaying = false;
       pauseOffset = 0;
-      refreshAllTracks(1);
       document.getElementById("playBtn").textContent = "Play";
       document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
     }
@@ -991,11 +917,10 @@
       tracks[5].buffer = instrumentalBuffer || (vocalBuffer && vocalCutEnabled ? makeCenterVocalCutBuffer(vocalBuffer) : null);
       tracks[5].muted = false;
 
-      refreshAllTracks(getFadeMultiplierAt(getCurrentTrackTime(), getMaxDuration()));
+      refreshAllTracks();
       renderTracksUI();
-      if (isPlaying) {
-        const cur = getCurrentTrackTime();
-        playMix(cur);
+      if (isPlaying || getMaxDuration() > 0) {
+        playMix(getCurrentTrackTime());
       }
     }
 
@@ -1009,11 +934,6 @@
         t.muted = idx === 0 ? vocalCutEnabled : false;
         t.solo = false;
       });
-      loopA = null;
-      loopB = null;
-      loopEnabled = false;
-      fadeInEnabled = false;
-      fadeOutEnabled = false;
 
       document.getElementById("speedSlider").value = "1";
       document.getElementById("speedSlider").dataset.prev = "1";
@@ -1021,11 +941,9 @@
       document.getElementById("masterVolSlider").value = "1";
       document.getElementById("masterVolVal").textContent = "100%";
 
-      updateLoopUI();
-      updateFadeUI();
-      refreshAllTracks(1);
+      refreshAllTracks();
       renderTracksUI();
-      if (isPlaying) {
+      if (getMaxDuration() > 0) {
         playMix(getCurrentTrackTime());
       }
       document.getElementById("statusText").textContent = "Mix settings reset";
@@ -1035,17 +953,12 @@
       initAudio();
       if (audioCtx.state === "suspended") await audioCtx.resume();
       stopMix();
-      loopA = null;
-      loopB = null;
-      loopEnabled = false;
-      updateLoopUI();
       vocalBuffer = await audioCtx.decodeAudioData(arrayBuffer);
       instrumentalBuffer = makeCenterVocalCutBuffer(vocalBuffer);
       document.getElementById("trackTitleLabel").textContent = titleText || "Audio Loaded";
       applyVocalCutMode();
       document.getElementById("visHint").style.display = "none";
       document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
-      document.getElementById("statusText").textContent = "Loaded into Mixer";
       await playMix(0);
     }
 
@@ -1088,11 +1001,9 @@
       if (dur <= 0) return;
       const sr = 44100;
       const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
-      const totalSamples = Math.max(1, Math.ceil((dur / speed) * sr));
-      const offline = new OfflineAudioContext(2, totalSamples, sr);
+      const offline = new OfflineAudioContext(2, Math.max(1, Math.ceil((dur / speed) * sr)), sr);
       const offMaster = offline.createGain();
-      const masterVal = parseFloat(document.getElementById("masterVolSlider").value);
-      offMaster.gain.value = masterVal;
+      offMaster.gain.value = parseFloat(document.getElementById("masterVolSlider").value);
       offMaster.connect(offline.destination);
 
       const anySolo = tracks.some((t) => t.solo);
@@ -1119,22 +1030,7 @@
         high.gain.value = t.high;
 
         const g = offline.createGain();
-        const baseVol = !t.muted && (!anySolo || t.solo) ? t.volume : 0;
-        g.gain.setValueAtTime(baseVol, 0);
-
-        if (baseVol > 0) {
-          const outDur = dur / speed;
-          const fadeSec = Math.min(FADE_SECONDS, outDur / 2);
-          if (fadeInEnabled && fadeSec > 0) {
-            g.gain.setValueAtTime(0.0001, 0);
-            g.gain.linearRampToValueAtTime(baseVol, fadeSec);
-          }
-          if (fadeOutEnabled && fadeSec > 0) {
-            const fadeStart = Math.max(0, outDur - fadeSec);
-            g.gain.setValueAtTime(baseVol, fadeStart);
-            g.gain.linearRampToValueAtTime(0.0001, outDur);
-          }
-        }
+        g.gain.value = !t.muted && (!anySolo || t.solo) ? t.volume : 0;
 
         const pan = offline.createStereoPanner();
         pan.pan.value = t.pan;
@@ -1231,36 +1127,36 @@
         `;
         el.querySelector(".mute-btn").onclick = () => {
           t.muted = !t.muted;
-          refreshAllTracks(getFadeMultiplierAt(getCurrentTrackTime(), getMaxDuration()));
+          refreshAllTracks();
           renderTracksUI();
         };
         el.querySelector(".solo-btn").onclick = () => {
           t.solo = !t.solo;
-          refreshAllTracks(getFadeMultiplierAt(getCurrentTrackTime(), getMaxDuration()));
+          refreshAllTracks();
           renderTracksUI();
         };
         el.querySelector(".vol-slider").oninput = (e) => {
           t.volume = parseFloat(e.target.value);
           el.querySelector(".vol-lbl").textContent = `${Math.round(t.volume * 100)}%`;
-          applyTrackParams(t, getFadeMultiplierAt(getCurrentTrackTime(), getMaxDuration()));
+          applyTrackParams(t);
         };
         el.querySelector(".pan-slider").oninput = (e) => {
           t.pan = parseFloat(e.target.value);
           el.querySelector(".pan-lbl").textContent =
             t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.abs(Math.round(t.pan * 100))}` : `R${Math.round(t.pan * 100)}`;
-          applyTrackParams(t, getFadeMultiplierAt(getCurrentTrackTime(), getMaxDuration()));
+          applyTrackParams(t);
         };
         el.querySelector(".low-slider").oninput = (e) => {
           t.low = parseFloat(e.target.value);
-          applyTrackParams(t, getFadeMultiplierAt(getCurrentTrackTime(), getMaxDuration()));
+          applyTrackParams(t);
         };
         el.querySelector(".mid-slider").oninput = (e) => {
           t.mid = parseFloat(e.target.value);
-          applyTrackParams(t, getFadeMultiplierAt(getCurrentTrackTime(), getMaxDuration()));
+          applyTrackParams(t);
         };
         el.querySelector(".high-slider").oninput = (e) => {
           t.high = parseFloat(e.target.value);
-          applyTrackParams(t, getFadeMultiplierAt(getCurrentTrackTime(), getMaxDuration()));
+          applyTrackParams(t);
         };
         container.appendChild(el);
       });
@@ -1276,14 +1172,8 @@
       const dur = getMaxDuration();
       if (isPlaying && audioCtx && dur > 0) {
         const cur = getCurrentTrackTime();
-        if (loopEnabled && loopA !== null && loopB !== null && loopB > loopA && cur >= loopB) {
-          playMix(loopA);
-        } else if (cur >= dur) {
-          stopMix();
-        } else {
-          document.getElementById("timeDisplay").textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
-          refreshAllTracks(getFadeMultiplierAt(cur, dur));
-        }
+        if (cur >= dur) stopMix();
+        else document.getElementById("timeDisplay").textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
       } else {
         document.getElementById("timeDisplay").textContent = `${fmtTime(pauseOffset)} / ${fmtTime(dur)}`;
       }
@@ -1294,16 +1184,17 @@
         analyser.getByteFrequencyData(data);
         const barW = canvas.width / bins;
         for (let i = 0; i < bins; i++) {
-          const h = (data[i] / 255) * (canvas.height - 10);
-          ctx2d.fillStyle = "#6366f1";
-          ctx2d.fillRect(i * barW, canvas.height - h, Math.max(1, barW - 1), h);
+          const norm = Math.max(data[i] / 255, 0.08 + Math.abs(Math.sin(performance.now() * 0.006 + i * 0.25)) * 0.14);
+          const h = norm * (canvas.height - 12);
+          ctx2d.fillStyle = i % 3 === 0 ? "#38bdf8" : "#6366f1";
+          ctx2d.fillRect(i * barW, canvas.height - h, Math.max(2, barW - 1), h);
         }
       } else {
         const bars = 64;
         const barW = canvas.width / bars;
         const hasAudio = Boolean(instrumentalBuffer || vocalBuffer);
         for (let i = 0; i < bars; i++) {
-          const h = hasAudio ? 14 + Math.abs(Math.sin(i * 0.35)) * 28 : 10 + Math.abs(Math.sin(i * 0.25)) * 12;
+          const h = hasAudio ? 16 + Math.abs(Math.sin(i * 0.35)) * 28 : 10 + Math.abs(Math.sin(i * 0.25)) * 12;
           ctx2d.fillStyle = hasAudio ? "rgba(99, 102, 241, 0.45)" : "#1e2636";
           ctx2d.fillRect(i * barW + 2, (canvas.height - h) / 2, Math.max(2, barW - 4), h);
         }
@@ -1329,41 +1220,6 @@
       document.getElementById("upgradeMsg").textContent = "Pro ($10/mo) activated.";
     };
 
-    document.getElementById("setLoopABtn").onclick = () => {
-      if (getMaxDuration() <= 0) return;
-      loopA = getCurrentTrackTime();
-      if (loopB !== null && loopB <= loopA) loopB = null;
-      updateLoopUI();
-    };
-
-    document.getElementById("setLoopBBtn").onclick = () => {
-      const dur = getMaxDuration();
-      if (dur <= 0) return;
-      const t = getCurrentTrackTime();
-      loopB = loopA !== null && t <= loopA ? Math.min(dur, loopA + 5) : t;
-      updateLoopUI();
-    };
-
-    document.getElementById("toggleLoopBtn").onclick = () => {
-      if (!loopEnabled && (loopA === null || loopB === null || loopB <= loopA)) {
-        document.getElementById("statusText").textContent = "Set Loop A and Loop B first";
-        return;
-      }
-      loopEnabled = !loopEnabled;
-      updateLoopUI();
-      if (isPlaying) playMix(getCurrentTrackTime());
-    };
-
-    document.getElementById("fadeInBtn").onclick = () => {
-      fadeInEnabled = !fadeInEnabled;
-      updateFadeUI();
-    };
-
-    document.getElementById("fadeOutBtn").onclick = () => {
-      fadeOutEnabled = !fadeOutEnabled;
-      updateFadeUI();
-    };
-
     document.getElementById("resetMixBtn").onclick = resetMixSettings;
     document.getElementById("playBtn").onclick = () => (isPlaying ? pauseMix() : playMix());
     document.getElementById("stopBtn").onclick = stopMix;
@@ -1371,7 +1227,6 @@
     document.getElementById("vocalCutBtn").onclick = () => {
       vocalCutEnabled = !vocalCutEnabled;
       applyVocalCutMode();
-      document.getElementById("statusText").textContent = vocalCutEnabled ? "Vocal Cut ON" : "Vocal Cut OFF";
     };
     document.getElementById("speedSlider").oninput = (e) => {
       const val = parseFloat(e.target.value) || 1;
@@ -1391,8 +1246,6 @@
 
     syncScreenState();
     renderTracksUI();
-    updateLoopUI();
-    updateFadeUI();
     drawLoop();
   </script>
 </body>
