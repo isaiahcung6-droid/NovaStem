@@ -812,7 +812,9 @@
       mid: 0,
       high: 0,
       muted: cfg.muted,
-      solo: false
+      solo: false,
+      _preCutMuted: cfg.muted,
+      _preCutVol: cfg.vol
     }));
 
     function getPitchRatio() {
@@ -1126,6 +1128,17 @@
 
         for (let i = 1; i <= 4; i++) {
           tracks[i].buffer = sourceBuffer;
+          if (vocalCutEnabled) {
+            if (!tracks[i].muted && tracks[i].volume > 0) {
+              tracks[i]._preCutMuted = tracks[i].muted;
+              tracks[i]._preCutVol = tracks[i].volume;
+            }
+            tracks[i].muted = true;
+            tracks[i].volume = 0;
+          } else {
+            tracks[i].muted = Boolean(tracks[i]._preCutMuted);
+            tracks[i].volume = tracks[i]._preCutVol > 0 ? tracks[i]._preCutVol : STEM_CONFIG[i].vol;
+          }
         }
 
         tracks[5].buffer = vocalCutBuffer;
@@ -1164,6 +1177,8 @@
         t.high = 0;
         t.muted = cfg.muted;
         t.solo = false;
+        t._preCutMuted = cfg.muted;
+        t._preCutVol = cfg.vol;
       });
 
       document.getElementById("speedSlider").value = "1";
@@ -1347,6 +1362,9 @@
         `;
         el.querySelector(".mute-btn").onclick = () => {
           t.muted = !t.muted;
+          if (t.id >= 1 && t.id <= 4 && !vocalCutEnabled) {
+            t._preCutMuted = t.muted;
+          }
           refreshAllTracks();
           renderTracksUI();
         };
@@ -1361,6 +1379,10 @@
             t.muted = false;
             el.querySelector(".mute-btn").classList.remove("active");
             el.querySelector(".track-state").textContent = t.buffer ? "Active" : "Empty";
+          }
+          if (t.id >= 1 && t.id <= 4 && !vocalCutEnabled) {
+            t._preCutVol = t.volume;
+            t._preCutMuted = t.muted;
           }
           el.querySelector(".vol-lbl").textContent = `${Math.round(t.volume * 100)}%`;
           applyTrackParams(t);
