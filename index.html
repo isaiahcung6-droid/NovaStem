@@ -561,6 +561,12 @@
 
           <div class="fx-bar">
             <div class="range-item">
+              <span>Key</span>
+              <button type="button" id="keyDownBtn" style="padding:3px 8px; font-size:12px;">-</button>
+              <span id="keyShiftVal" style="min-width:44px; text-align:center; color:var(--text); font-weight:600;">0 st</span>
+              <button type="button" id="keyUpBtn" style="padding:3px 8px; font-size:12px;">+</button>
+            </div>
+            <div class="range-item">
               <span>Delay</span>
               <input id="delayMixSlider" type="range" min="0" max="1" step="0.02" value="0" />
               <span id="delayMixVal">0%</span>
@@ -782,6 +788,7 @@
     let pauseOffset = 0;
     let vocalCutEnabled = false;
     let aiStemsApplied = false;
+    let semitoneShift = 0;
     let sourceBuffer = null;
     let vocalCutBuffer = null;
 
@@ -807,6 +814,15 @@
       muted: cfg.muted,
       solo: false
     }));
+
+    function getPitchRatio() {
+      return Math.pow(2, semitoneShift / 12);
+    }
+
+    function formatKeyShift(st) {
+      if (st > 0) return `+${st} st`;
+      return `${st} st`;
+    }
 
     function createImpulseBuffer(ctx, duration = 2.0, decay = 2.5) {
       const len = Math.max(1, Math.floor(ctx.sampleRate * duration));
@@ -952,7 +968,8 @@
     function getCurrentTrackTime() {
       if (!isPlaying || !audioCtx) return pauseOffset;
       const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
-      return Math.max(0, (audioCtx.currentTime - startTime) * speed);
+      const rate = speed * getPitchRatio();
+      return Math.max(0, (audioCtx.currentTime - startTime) * rate);
     }
 
     function stopSources() {
@@ -980,6 +997,7 @@
       refreshAllTracks();
 
       const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
+      const rate = speed * getPitchRatio();
       const rawOffset = customOffset !== null ? customOffset : pauseOffset;
       const offset = Math.max(0, rawOffset % dur);
 
@@ -987,14 +1005,14 @@
         if (!t.buffer) return;
         const src = audioCtx.createBufferSource();
         src.buffer = t.buffer;
-        src.playbackRate.setValueAtTime(speed, audioCtx.currentTime);
+        src.playbackRate.setValueAtTime(rate, audioCtx.currentTime);
         src.connect(t.bandFilter);
         src.start(0, offset);
         t.source = src;
       });
 
       pauseOffset = offset;
-      startTime = audioCtx.currentTime - offset / speed;
+      startTime = audioCtx.currentTime - offset / rate;
       isPlaying = true;
       document.getElementById("visHint").style.display = "none";
       document.getElementById("playBtn").textContent = "Pause";
@@ -1122,9 +1140,20 @@
       }
     }
 
+    function setSemitoneShift(nextShift) {
+      semitoneShift = Math.max(-12, Math.min(12, nextShift));
+      document.getElementById("keyShiftVal").textContent = formatKeyShift(semitoneShift);
+      if (isPlaying && audioCtx) {
+        playMix(getCurrentTrackTime());
+      }
+    }
+
     function resetMixSettings() {
       vocalCutEnabled = false;
       aiStemsApplied = false;
+      semitoneShift = 0;
+      document.getElementById("keyShiftVal").textContent = formatKeyShift(0);
+
       tracks.forEach((t, idx) => {
         const cfg = STEM_CONFIG[idx];
         t.buffer = idx === 5 ? vocalCutBuffer : sourceBuffer;
@@ -1213,8 +1242,9 @@
       if (dur <= 0) return;
       const sr = 44100;
       const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
+      const rate = speed * getPitchRatio();
       const tailSec = 2.5;
-      const totalSamples = Math.max(1, Math.ceil(((dur / speed) + tailSec) * sr));
+      const totalSamples = Math.max(1, Math.ceil(((dur / rate) + tailSec) * sr));
       const offline = new OfflineAudioContext(2, totalSamples, sr);
 
       const offMixBus = offline.createGain();
@@ -1227,7 +1257,7 @@
         if (!t.buffer) return;
         const src = offline.createBufferSource();
         src.buffer = t.buffer;
-        src.playbackRate.value = speed;
+        src.playbackRate.value = rate;
 
         const nodes = buildTrackGraph(offline, t, offMixBus);
         src.connect(nodes.bandFilter);
@@ -1415,6 +1445,8 @@
       document.getElementById("upgradeMsg").textContent = "Pro ($10/mo) activated.";
     };
 
+    document.getElementById("keyDownBtn").onclick = () => setSemitoneShift(semitoneShift - 1);
+    document.getElementById("keyUpBtn").onclick = () => setSemitoneShift(semitoneShift + 1);
     document.getElementById("resetMixBtn").onclick = resetMixSettings;
     document.getElementById("playBtn").onclick = () => (isPlaying ? pauseMix() : playMix());
     document.getElementById("stopBtn").onclick = stopMix;
