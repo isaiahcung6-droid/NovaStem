@@ -82,13 +82,6 @@
       font-weight: 700;
     }
 
-    button.fx-muted {
-      background: #ef4444;
-      border-color: #ef4444;
-      color: #ffffff;
-      font-weight: 700;
-    }
-
     button.ghost {
       background: transparent;
     }
@@ -329,7 +322,7 @@
     .fx-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 14px;
       align-items: center;
       background: var(--card-2);
       border: 1px solid var(--border);
@@ -340,13 +333,13 @@
     .range-item {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       font-size: 12px;
       color: var(--muted);
     }
 
     input[type="range"] {
-      width: 84px;
+      width: 92px;
       accent-color: var(--accent);
       cursor: pointer;
     }
@@ -403,7 +396,7 @@
     }
 
     .ms-group button {
-      padding: 4px 7px;
+      padding: 4px 8px;
       font-size: 11px;
     }
 
@@ -590,7 +583,6 @@
               <span>Delay</span>
               <input id="delayMixSlider" type="range" min="0" max="1" step="0.02" value="0" />
               <span id="delayMixVal">0%</span>
-              <button type="button" id="delayMuteBtn" style="padding:3px 7px; font-size:11px;">Dly Mute</button>
             </div>
             <div class="range-item">
               <span>Feedback</span>
@@ -601,7 +593,6 @@
               <span>Reverb</span>
               <input id="reverbMixSlider" type="range" min="0" max="1" step="0.02" value="0" />
               <span id="reverbMixVal">0%</span>
-              <button type="button" id="reverbMuteBtn" style="padding:3px 7px; font-size:11px;">Rev Mute</button>
             </div>
           </div>
         </section>
@@ -814,8 +805,6 @@
     let vocalCutEnabled = false;
     let aiStemsApplied = false;
     let semitoneShift = 0;
-    let delayMuted = false;
-    let reverbMuted = false;
     let sourceBuffer = null;
     let vocalCutBuffer = null;
 
@@ -857,41 +846,6 @@
       return `${st} st`;
     }
 
-    function syncMasterFxGains() {
-      const dSlider = parseFloat(document.getElementById("delayMixSlider").value) || 0;
-      const fbSlider = parseFloat(document.getElementById("delayFbSlider").value) || 0;
-      const rSlider = parseFloat(document.getElementById("reverbMixSlider").value) || 0;
-
-      const dBtn = document.getElementById("delayMuteBtn");
-      const rBtn = document.getElementById("reverbMuteBtn");
-      if (dBtn) {
-        dBtn.textContent = delayMuted ? "Dly Unmute" : "Dly Mute";
-        dBtn.classList.toggle("fx-muted", delayMuted);
-      }
-      if (rBtn) {
-        rBtn.textContent = reverbMuted ? "Rev Unmute" : "Rev Mute";
-        rBtn.classList.toggle("fx-muted", reverbMuted);
-      }
-
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      const targetDelay = delayMuted ? 0 : dSlider * 1.4;
-      const targetReverb = reverbMuted ? 0 : rSlider * 1.4;
-
-      if (delayWet) {
-        delayWet.gain.cancelScheduledValues(now);
-        delayWet.gain.setTargetAtTime(targetDelay, now, 0.01);
-      }
-      if (delayFeedback) {
-        delayFeedback.gain.cancelScheduledValues(now);
-        delayFeedback.gain.setTargetAtTime(fbSlider, now, 0.01);
-      }
-      if (reverbWet) {
-        reverbWet.gain.cancelScheduledValues(now);
-        reverbWet.gain.setTargetAtTime(targetReverb, now, 0.01);
-      }
-    }
-
     function createImpulseBuffer(ctx, duration = 2.4, decay = 2.2) {
       const len = Math.max(1, Math.floor(ctx.sampleRate * duration));
       const buf = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -916,7 +870,7 @@
       dFb.gain.value = delayFbVal;
 
       const dWet = ctx.createGain();
-      dWet.gain.value = delayMuted ? 0 : delayMixVal * 1.4;
+      dWet.gain.value = delayMixVal * 1.4;
 
       delSendBus.connect(dNode);
       dNode.connect(dFb);
@@ -928,7 +882,7 @@
       conv.buffer = createImpulseBuffer(ctx, 2.4, 2.2);
 
       const rWet = ctx.createGain();
-      rWet.gain.value = reverbMuted ? 0 : reverbMixVal * 1.4;
+      rWet.gain.value = reverbMixVal * 1.4;
 
       revSendBus.connect(conv);
       conv.connect(rWet);
@@ -1027,7 +981,6 @@
         t.reverbSendNode = nodes.reverbSendNode;
         applyTrackParams(t);
       });
-      syncMasterFxGains();
     }
 
     function applyTrackParams(t) {
@@ -1080,7 +1033,6 @@
       initAudio();
       if (audioCtx.state === "suspended") await audioCtx.resume();
       masterGain.gain.setValueAtTime(parseFloat(document.getElementById("masterVolSlider").value), audioCtx.currentTime);
-      syncMasterFxGains();
 
       const dur = getMaxDuration();
       if (dur <= 0) {
@@ -1258,8 +1210,6 @@
       vocalCutEnabled = false;
       aiStemsApplied = false;
       semitoneShift = 0;
-      delayMuted = false;
-      reverbMuted = false;
       document.getElementById("keyShiftVal").textContent = formatKeyShift(0);
 
       tracks.forEach((t, idx) => {
@@ -1291,7 +1241,12 @@
       document.getElementById("reverbMixSlider").value = "0";
       document.getElementById("reverbMixVal").textContent = "0%";
 
-      syncMasterFxGains();
+      if (audioCtx) {
+        if (delayWet) delayWet.gain.setTargetAtTime(0, audioCtx.currentTime, 0.015);
+        if (delayFeedback) delayFeedback.gain.setTargetAtTime(0.35, audioCtx.currentTime, 0.015);
+        if (reverbWet) reverbWet.gain.setTargetAtTime(0, audioCtx.currentTime, 0.015);
+      }
+
       applyVocalCutMode();
       document.getElementById("statusText").textContent = "Mix settings reset";
     }
@@ -1575,14 +1530,6 @@
 
     document.getElementById("keyDownBtn").onclick = () => setSemitoneShift(semitoneShift - 1);
     document.getElementById("keyUpBtn").onclick = () => setSemitoneShift(semitoneShift + 1);
-    document.getElementById("delayMuteBtn").onclick = () => {
-      delayMuted = !delayMuted;
-      syncMasterFxGains();
-    };
-    document.getElementById("reverbMuteBtn").onclick = () => {
-      reverbMuted = !reverbMuted;
-      syncMasterFxGains();
-    };
     document.getElementById("resetMixBtn").onclick = resetMixSettings;
     document.getElementById("playBtn").onclick = () => (isPlaying ? pauseMix() : playMix());
     document.getElementById("stopBtn").onclick = stopMix;
@@ -1610,17 +1557,17 @@
     document.getElementById("delayMixSlider").oninput = (e) => {
       const val = parseFloat(e.target.value);
       document.getElementById("delayMixVal").textContent = `${Math.round(val * 100)}%`;
-      syncMasterFxGains();
+      if (delayWet && audioCtx) delayWet.gain.setTargetAtTime(val * 1.4, audioCtx.currentTime, 0.015);
     };
     document.getElementById("delayFbSlider").oninput = (e) => {
       const val = parseFloat(e.target.value);
       document.getElementById("delayFbVal").textContent = `${Math.round(val * 100)}%`;
-      syncMasterFxGains();
+      if (delayFeedback && audioCtx) delayFeedback.gain.setTargetAtTime(val, audioCtx.currentTime, 0.015);
     };
     document.getElementById("reverbMixSlider").oninput = (e) => {
       const val = parseFloat(e.target.value);
       document.getElementById("reverbMixVal").textContent = `${Math.round(val * 100)}%`;
-      syncMasterFxGains();
+      if (reverbWet && audioCtx) reverbWet.gain.setTargetAtTime(val * 1.4, audioCtx.currentTime, 0.015);
     };
 
     syncScreenState();
