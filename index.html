@@ -94,6 +94,20 @@
       font-weight: 700;
     }
 
+    button.stem-load-btn {
+      padding: 4px 8px;
+      font-size: 11px;
+      border-radius: 7px;
+      background: #172234;
+      border-color: #334563;
+      color: #bae6fd;
+    }
+
+    button.stem-load-btn:hover:not(:disabled) {
+      border-color: var(--power-blue);
+      background: #1e2d44;
+    }
+
     input[type="text"],
     input[type="password"] {
       width: 100%;
@@ -417,6 +431,15 @@
       color: var(--muted);
     }
 
+    .track-source-label {
+      font-size: 11px;
+      color: #7dd3fc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
     .ms-group {
       display: flex;
       gap: 5px;
@@ -550,7 +573,7 @@
         <section class="card" id="loaderCard">
           <div class="card-head">
             <h2>Audio Loader</h2>
-            <span class="muted" id="statusText">Load an MP3 / audio file to mix</span>
+            <span class="muted" id="statusText">Load an MP3 / audio file or per-track stems</span>
           </div>
 
           <div class="stack">
@@ -580,7 +603,7 @@
 
           <div class="vis-wrap">
             <canvas id="visualizer" width="600" height="120"></canvas>
-            <div class="vis-hint" id="visHint">Load an MP3 / audio file to start mixing</div>
+            <div class="vis-hint" id="visHint">Load an MP3 / audio file or per-track stems to start mixing</div>
           </div>
 
           <input id="seekSlider" class="seek-bar" type="range" min="0" max="100" step="0.05" value="0" title="Click or drag to seek" />
@@ -1081,12 +1104,12 @@
     };
 
     const STEM_CONFIG = [
-      { name: "Vocals", vol: 1.0, pan: 0, muted: false, delayMuted: false, reverbMuted: false, bandType: "bandpass", freq: 1400, q: 0.7 },
-      { name: "Drums", vol: 0.35, pan: 0, muted: false, delayMuted: true, reverbMuted: true, bandType: "highpass", freq: 2500, q: 0.7 },
-      { name: "Bass", vol: 0.45, pan: 0, muted: false, delayMuted: true, reverbMuted: true, bandType: "lowpass", freq: 220, q: 0.8 },
-      { name: "Lead Guitar", vol: 0.25, pan: 0.25, muted: false, delayMuted: false, reverbMuted: false, bandType: "peaking", freq: 2200, q: 1.2 },
-      { name: "Keyboard 🎹", vol: 0.25, pan: -0.25, muted: false, delayMuted: false, reverbMuted: false, bandType: "peaking", freq: 850, q: 1.0 },
-      { name: "Instrumental", vol: 1.0, pan: 0, muted: true, delayMuted: false, reverbMuted: false, bandType: "peaking", freq: 1350, q: 0.9 }
+      { name: "Vocals", vol: 1.0, pan: 0, muted: false, delayMuted: false, reverbMuted: false, bandType: "allpass", freq: 1400, q: 0.7 },
+      { name: "Drums", vol: 1.0, pan: 0, muted: false, delayMuted: true, reverbMuted: true, bandType: "allpass", freq: 2500, q: 0.7 },
+      { name: "Bass", vol: 1.0, pan: 0, muted: false, delayMuted: true, reverbMuted: true, bandType: "allpass", freq: 220, q: 0.8 },
+      { name: "Lead Guitar", vol: 1.0, pan: 0.25, muted: false, delayMuted: false, reverbMuted: false, bandType: "allpass", freq: 2200, q: 1.2 },
+      { name: "Keyboard 🎹", vol: 1.0, pan: -0.25, muted: false, delayMuted: false, reverbMuted: false, bandType: "allpass", freq: 850, q: 1.0 },
+      { name: "Instrumental", vol: 1.0, pan: 0, muted: false, delayMuted: false, reverbMuted: false, bandType: "allpass", freq: 1350, q: 0.9 }
     ];
 
     let audioCtx = null;
@@ -1117,6 +1140,8 @@
       bandFreq: cfg.freq,
       bandQ: cfg.q,
       buffer: null,
+      fileName: "",
+      isDedicatedStem: false,
       source: null,
       pitchShifter: null,
       bandFilter: null,
@@ -1461,7 +1486,7 @@
 
       const dur = getMaxDuration();
       if (dur <= 0) {
-        document.getElementById("statusText").textContent = "Load an MP3 / audio file first";
+        document.getElementById("statusText").textContent = "Load an MP3 / audio file or stem first";
         return;
       }
 
@@ -1542,12 +1567,53 @@
       return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
-    function assignSourceBufferToTracks() {
+    function assignSourceBufferToTracks(titleText) {
       tracks.forEach((t) => {
         t.buffer = sourceBuffer;
+        t.fileName = titleText || "Full Mix";
+        t.isDedicatedStem = false;
       });
       refreshAllTracks();
       renderTracksUI();
+    }
+
+    async function loadStemForTrack(trackIndex, file) {
+      if (!file) return;
+      const t = tracks[trackIndex];
+      if (!t) return;
+
+      const gate = canProcessTrack();
+      if (!gate.ok) return openUpgradeWithReason(gate.reason);
+
+      initAudio();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+
+      const wasPlaying = isPlaying;
+      const curSec = getCurrentTrackTime();
+      stopSources();
+      isPlaying = false;
+
+      const ab = await file.arrayBuffer();
+      const decoded = await audioCtx.decodeAudioData(ab);
+      recordTrackUsage();
+
+      t.buffer = decoded;
+      t.fileName = file.name;
+      t.isDedicatedStem = true;
+
+      const dur = getMaxDuration();
+      const seekSlider = document.getElementById("seekSlider");
+      seekSlider.max = String(dur > 0 ? dur : 100);
+      document.getElementById("visHint").style.display = "none";
+      document.getElementById("timeDisplay").textContent = `${fmtTime(Math.min(curSec, dur))} / ${fmtTime(dur)}`;
+      document.getElementById("statusText").textContent = `Loaded ${t.name}: ${file.name}`;
+
+      refreshAllTracks();
+      renderTracksUI();
+
+      if (wasPlaying || dur > 0) {
+        await playMix(Math.min(curSec, Math.max(0, dur - 0.02)));
+      }
     }
 
     function setSemitoneShift(nextShift) {
@@ -1603,6 +1669,8 @@
       tracks.forEach((t, idx) => {
         const cfg = STEM_CONFIG[idx];
         t.buffer = sourceBuffer;
+        t.fileName = sourceBuffer ? document.getElementById("trackTitleLabel").textContent : "";
+        t.isDedicatedStem = false;
         t.volume = cfg.vol;
         t.pan = cfg.pan;
         t.low = 0;
@@ -1651,7 +1719,7 @@
       seekSlider.max = String(dur > 0 ? dur : 100);
       seekSlider.value = "0";
       document.getElementById("trackTitleLabel").textContent = titleText || "Audio Loaded";
-      assignSourceBufferToTracks();
+      assignSourceBufferToTracks(titleText || "Audio Loaded");
       document.getElementById("visHint").style.display = "none";
       document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(dur)}`;
       await playMix(0);
@@ -1825,14 +1893,14 @@
     function getTrackStatusLabel(t) {
       if (!t.buffer) return "Empty";
       if (t.muted || t.volume <= 0.0001) return "Muted (0)";
-      return "Active";
+      return t.isDedicatedStem ? "Stem Active" : "Full File";
     }
 
     function renderTracksUI() {
       const container = document.getElementById("tracksContainer");
       container.innerHTML = "";
 
-      tracks.forEach((t) => {
+      tracks.forEach((t, idx) => {
         const el = document.createElement("div");
         el.className = "track-card";
         el.dataset.trackId = String(t.id);
@@ -1843,12 +1911,15 @@
               <div class="track-state">${getTrackStatusLabel(t)}</div>
             </div>
             <div class="ms-group">
+              <button type="button" class="stem-load-btn" title="Load dedicated stem audio for ${t.name}">Load Stem</button>
               <button type="button" class="mute-btn ${t.muted ? "active" : ""}" title="Mute Track">M</button>
               <button type="button" class="solo-btn ${t.solo ? "active" : ""}" title="Solo Track">S</button>
               <button type="button" class="dmute-btn ${t.delayMuted ? "fx-muted" : ""}" title="Mute Delay Send Only">D-M</button>
               <button type="button" class="rmute-btn ${t.reverbMuted ? "fx-muted" : ""}" title="Mute Reverb Send Only">R-M</button>
             </div>
           </div>
+          <div class="track-source-label" title="${t.fileName || "No stem loaded"}">${t.fileName ? t.fileName : "No stem loaded"}</div>
+          <input class="stem-file-input" type="file" accept="audio/*" style="display:none;" />
           <div class="slider-line">
             <span>Vol</span>
             <div class="row" style="gap:4px;">
@@ -1896,6 +1967,7 @@
         `;
 
         const cardEl = el;
+        const stemInput = cardEl.querySelector(".stem-file-input");
         const volSlider = cardEl.querySelector(".vol-slider");
         const volLbl = cardEl.querySelector(".vol-lbl");
         const panSlider = cardEl.querySelector(".pan-slider");
@@ -1905,6 +1977,13 @@
         const highSlider = cardEl.querySelector(".high-slider");
         const muteBtn = cardEl.querySelector(".mute-btn");
         const trackStateEl = cardEl.querySelector(".track-state");
+
+        cardEl.querySelector(".stem-load-btn").onclick = () => stemInput.click();
+        stemInput.onchange = async (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (f) await loadStemForTrack(idx, f);
+          e.target.value = "";
+        };
 
         const setTrackVol = (nextVol) => {
           t.volume = Math.max(0, Math.min(1.5, Number(nextVol.toFixed(2))));
@@ -2044,7 +2123,7 @@
       } else {
         const bars = 64;
         const barW = canvas.width / bars;
-        const hasAudio = Boolean(sourceBuffer);
+        const hasAudio = tracks.some((t) => Boolean(t.buffer));
         for (let i = 0; i < bars; i++) {
           const h = hasAudio ? 16 + Math.abs(Math.sin(i * 0.35)) * 28 : 10 + Math.abs(Math.sin(i * 0.25)) * 12;
           ctx2d.fillStyle = hasAudio ? "rgba(99, 102, 241, 0.45)" : "#1e2636";
