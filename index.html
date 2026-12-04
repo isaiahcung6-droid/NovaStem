@@ -1138,6 +1138,11 @@
       reverbMuted: cfg.reverbMuted
     }));
 
+    function isTrackAudible(t) {
+      const anySolo = tracks.some((tr) => tr.solo);
+      return Boolean(t.buffer) && !t.muted && (!anySolo || t.solo) && t.volume > 0.0001;
+    }
+
     function getTargetSpeedRate() {
       return Math.max(0.5, Math.min(2.0, parseFloat(document.getElementById("speedSlider").value) || 1));
     }
@@ -1182,7 +1187,7 @@
         const inL = e.inputBuffer.getChannelData(0);
         const inR = e.inputBuffer.numberOfChannels > 1 ? e.inputBuffer.getChannelData(1) : inL;
         const outL = e.outputBuffer.getChannelData(0);
-        const outR = e.outputBuffer.numberOfChannels > 1 ? e.outputBuffer.getChannelData(1) : outL;
+        const outR = e.outputBuffer.getChannelData(1);
         const len = outL.length;
 
         for (let i = 0; i < len; i++) {
@@ -1333,15 +1338,14 @@
       panNode.pan.value = t.pan;
 
       const gainNode = ctx.createGain();
-      const anySolo = tracks.some((tr) => tr.solo);
-      const audible = !t.muted && (!anySolo || t.solo);
+      const audible = isTrackAudible(t);
       gainNode.gain.value = audible ? Math.max(0, Math.min(1.5, t.volume)) : 0;
 
       const delaySendNode = ctx.createGain();
-      delaySendNode.gain.value = t.delayMuted ? 0 : 1.8;
+      delaySendNode.gain.value = audible && !t.delayMuted ? 1.8 : 0;
 
       const reverbSendNode = ctx.createGain();
-      reverbSendNode.gain.value = t.reverbMuted ? 0 : 1.8;
+      reverbSendNode.gain.value = audible && !t.reverbMuted ? 1.8 : 0;
 
       bandFilter.connect(lowEq);
       lowEq.connect(midEq);
@@ -1401,22 +1405,22 @@
 
     function applyTrackParams(t) {
       if (!audioCtx || !t.gainNode) return;
-      const anySolo = tracks.some((tr) => tr.solo);
-      const audible = !t.muted && (!anySolo || t.solo);
+      const audible = isTrackAudible(t);
       const safeVol = audible ? Math.max(0, Math.min(1.5, t.volume)) : 0;
       const now = audioCtx.currentTime;
-      t.gainNode.gain.setTargetAtTime(safeVol, now, 0.015);
+      t.gainNode.gain.cancelScheduledValues(now);
+      t.gainNode.gain.setValueAtTime(safeVol, now);
       t.panNode.pan.setTargetAtTime(t.pan, now, 0.015);
       t.lowEq.gain.setTargetAtTime(t.low, now, 0.015);
       t.midEq.gain.setTargetAtTime(t.mid, now, 0.015);
       t.highEq.gain.setTargetAtTime(t.high, now, 0.015);
       if (t.delaySendNode) {
         t.delaySendNode.gain.cancelScheduledValues(now);
-        t.delaySendNode.gain.setValueAtTime(t.delayMuted ? 0 : 1.8, now);
+        t.delaySendNode.gain.setValueAtTime(audible && !t.delayMuted ? 1.8 : 0, now);
       }
       if (t.reverbSendNode) {
         t.reverbSendNode.gain.cancelScheduledValues(now);
-        t.reverbSendNode.gain.setValueAtTime(t.reverbMuted ? 0 : 1.8, now);
+        t.reverbSendNode.gain.setValueAtTime(audible && !t.reverbMuted ? 1.8 : 0, now);
       }
     }
 
@@ -1813,23 +1817,36 @@
       return new Blob([view], { type: "audio/wav" });
     }
 
+    function formatPanText(panVal) {
+      if (panVal === 0) return "C";
+      return panVal < 0 ? `L${Math.abs(Math.round(panVal * 100))}` : `R${Math.round(panVal * 100)}`;
+    }
+
+    function getTrackStatusLabel(t) {
+      if (!t.buffer) return "Empty";
+      if (t.muted || t.volume <= 0.0001) return "Muted (0)";
+      return "Active";
+    }
+
     function renderTracksUI() {
       const container = document.getElementById("tracksContainer");
       container.innerHTML = "";
+
       tracks.forEach((t) => {
         const el = document.createElement("div");
         el.className = "track-card";
+        el.dataset.trackId = String(t.id);
         el.innerHTML = `
           <div class="track-top">
             <div>
               <div class="track-title">${t.name}</div>
-              <div class="track-state">${t.buffer ? (t.muted ? "Muted" : "Active") : "Empty"}</div>
+              <div class="track-state">${getTrackStatusLabel(t)}</div>
             </div>
             <div class="ms-group">
-              <button class="mute-btn ${t.muted ? "active" : ""}" title="Mute Track">M</button>
-              <button class="solo-btn ${t.solo ? "active" : ""}" title="Solo Track">S</button>
-              <button class="dmute-btn ${t.delayMuted ? "fx-muted" : ""}" title="Mute Delay Send Only">D-M</button>
-              <button class="rmute-btn ${t.reverbMuted ? "fx-muted" : ""}" title="Mute Reverb Send Only">R-M</button>
+              <button type="button" class="mute-btn ${t.muted ? "active" : ""}" title="Mute Track">M</button>
+              <button type="button" class="solo-btn ${t.solo ? "active" : ""}" title="Solo Track">S</button>
+              <button type="button" class="dmute-btn ${t.delayMuted ? "fx-muted" : ""}" title="Mute Delay Send Only">D-M</button>
+              <button type="button" class="rmute-btn ${t.reverbMuted ? "fx-muted" : ""}" title="Mute Reverb Send Only">R-M</button>
             </div>
           </div>
           <div class="slider-line">
@@ -1848,7 +1865,7 @@
               <input class="pan-slider" type="range" min="-1" max="1" step="0.01" value="${t.pan}" />
               <button type="button" class="mini-step pan-up-btn">+</button>
             </div>
-            <span class="pan-lbl">${t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.abs(Math.round(t.pan * 100))}` : `R${Math.round(t.pan * 100)}`}</span>
+            <span class="pan-lbl">${formatPanText(t.pan)}</span>
           </div>
           <div class="eq-row">
             <div class="eq-col">
@@ -1878,100 +1895,111 @@
           </div>
         `;
 
+        const cardEl = el;
+        const volSlider = cardEl.querySelector(".vol-slider");
+        const volLbl = cardEl.querySelector(".vol-lbl");
+        const panSlider = cardEl.querySelector(".pan-slider");
+        const panLbl = cardEl.querySelector(".pan-lbl");
+        const lowSlider = cardEl.querySelector(".low-slider");
+        const midSlider = cardEl.querySelector(".mid-slider");
+        const highSlider = cardEl.querySelector(".high-slider");
+        const muteBtn = cardEl.querySelector(".mute-btn");
+        const trackStateEl = cardEl.querySelector(".track-state");
+
         const setTrackVol = (nextVol) => {
           t.volume = Math.max(0, Math.min(1.5, Number(nextVol.toFixed(2))));
-          el.querySelector(".vol-slider").value = String(t.volume);
+          volSlider.value = String(t.volume);
           if (t.volume > 0 && t.muted) {
             t.muted = false;
-            el.querySelector(".mute-btn").classList.remove("active");
-            el.querySelector(".track-state").textContent = t.buffer ? "Active" : "Empty";
+            muteBtn.classList.remove("active");
           }
-          el.querySelector(".vol-lbl").textContent = `${Math.round(t.volume * 100)}%`;
+          trackStateEl.textContent = getTrackStatusLabel(t);
+          volLbl.textContent = `${Math.round(t.volume * 100)}%`;
           applyTrackParams(t);
         };
 
         const setTrackPan = (nextPan) => {
           t.pan = Math.max(-1, Math.min(1, Number(nextPan.toFixed(2))));
-          el.querySelector(".pan-slider").value = String(t.pan);
-          el.querySelector(".pan-lbl").textContent =
-            t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.abs(Math.round(t.pan * 100))}` : `R${Math.round(t.pan * 100)}`;
+          panSlider.value = String(t.pan);
+          panLbl.textContent = formatPanText(t.pan);
           applyTrackParams(t);
         };
 
-        el.querySelector(".mute-btn").onclick = () => {
+        muteBtn.onclick = () => {
           t.muted = !t.muted;
           refreshAllTracks();
           renderTracksUI();
         };
-        el.querySelector(".solo-btn").onclick = () => {
+        cardEl.querySelector(".solo-btn").onclick = () => {
           t.solo = !t.solo;
           refreshAllTracks();
           renderTracksUI();
         };
-        el.querySelector(".dmute-btn").onclick = () => {
+        cardEl.querySelector(".dmute-btn").onclick = () => {
           t.delayMuted = !t.delayMuted;
           applyTrackParams(t);
           renderTracksUI();
         };
-        el.querySelector(".rmute-btn").onclick = () => {
+        cardEl.querySelector(".rmute-btn").onclick = () => {
           t.reverbMuted = !t.reverbMuted;
           applyTrackParams(t);
           renderTracksUI();
         };
-        el.querySelector(".vol-slider").oninput = (e) => setTrackVol(parseFloat(e.target.value) || 0);
-        el.querySelector(".vol-down-btn").onclick = () => setTrackVol(t.volume - 0.01);
-        el.querySelector(".vol-up-btn").onclick = () => setTrackVol(t.volume + 0.01);
 
-        el.querySelector(".pan-slider").oninput = (e) => setTrackPan(parseFloat(e.target.value) || 0);
-        el.querySelector(".pan-down-btn").onclick = () => setTrackPan(t.pan - 0.01);
-        el.querySelector(".pan-up-btn").onclick = () => setTrackPan(t.pan + 0.01);
+        volSlider.oninput = (e) => setTrackVol(parseFloat(e.target.value) || 0);
+        cardEl.querySelector(".vol-down-btn").onclick = () => setTrackVol(t.volume - 0.01);
+        cardEl.querySelector(".vol-up-btn").onclick = () => setTrackVol(t.volume + 0.01);
 
-        el.querySelector(".low-slider").oninput = (e) => {
+        panSlider.oninput = (e) => setTrackPan(parseFloat(e.target.value) || 0);
+        cardEl.querySelector(".pan-down-btn").onclick = () => setTrackPan(t.pan - 0.01);
+        cardEl.querySelector(".pan-up-btn").onclick = () => setTrackPan(t.pan + 0.01);
+
+        lowSlider.oninput = (e) => {
           t.low = parseFloat(e.target.value) || 0;
           applyTrackParams(t);
         };
-        el.querySelector(".low-down-btn").onclick = () => {
+        cardEl.querySelector(".low-down-btn").onclick = () => {
           t.low = Math.max(-12, t.low - 1);
-          el.querySelector(".low-slider").value = String(t.low);
+          lowSlider.value = String(t.low);
           applyTrackParams(t);
         };
-        el.querySelector(".low-up-btn").onclick = () => {
+        cardEl.querySelector(".low-up-btn").onclick = () => {
           t.low = Math.min(12, t.low + 1);
-          el.querySelector(".low-slider").value = String(t.low);
+          lowSlider.value = String(t.low);
           applyTrackParams(t);
         };
 
-        el.querySelector(".mid-slider").oninput = (e) => {
+        midSlider.oninput = (e) => {
           t.mid = parseFloat(e.target.value) || 0;
           applyTrackParams(t);
         };
-        el.querySelector(".mid-down-btn").onclick = () => {
+        cardEl.querySelector(".mid-down-btn").onclick = () => {
           t.mid = Math.max(-12, t.mid - 1);
-          el.querySelector(".mid-slider").value = String(t.mid);
+          midSlider.value = String(t.mid);
           applyTrackParams(t);
         };
-        el.querySelector(".mid-up-btn").onclick = () => {
+        cardEl.querySelector(".mid-up-btn").onclick = () => {
           t.mid = Math.min(12, t.mid + 1);
-          el.querySelector(".mid-slider").value = String(t.mid);
+          midSlider.value = String(t.mid);
           applyTrackParams(t);
         };
 
-        el.querySelector(".high-slider").oninput = (e) => {
+        highSlider.oninput = (e) => {
           t.high = parseFloat(e.target.value) || 0;
           applyTrackParams(t);
         };
-        el.querySelector(".high-down-btn").onclick = () => {
+        cardEl.querySelector(".high-down-btn").onclick = () => {
           t.high = Math.max(-12, t.high - 1);
-          el.querySelector(".high-slider").value = String(t.high);
+          highSlider.value = String(t.high);
           applyTrackParams(t);
         };
-        el.querySelector(".high-up-btn").onclick = () => {
+        cardEl.querySelector(".high-up-btn").onclick = () => {
           t.high = Math.min(12, t.high + 1);
-          el.querySelector(".high-slider").value = String(t.high);
+          highSlider.value = String(t.high);
           applyTrackParams(t);
         };
 
-        container.appendChild(el);
+        container.appendChild(cardEl);
       });
     }
 
