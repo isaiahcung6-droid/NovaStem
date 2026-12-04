@@ -286,22 +286,21 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: linear-gradient(135deg, #1b2434 0%, #141b27 100%);
-      border: 1px solid #2b3850;
+      background: radial-gradient(circle at center, #202b3d 0%, #141b27 100%);
+      border: 1px solid #2e3d56;
       border-radius: 12px;
-      padding: 10px 14px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      padding: 8px 12px;
       min-height: 118px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
     }
 
     .studio-logo-img {
-      max-height: 108px;
+      max-height: 114px;
       width: auto;
       max-width: 100%;
       object-fit: contain;
       border-radius: 10px;
-      mix-blend-mode: lighten;
-      filter: contrast(1.06) saturate(1.08);
+      filter: contrast(1.05) saturate(1.06);
     }
 
     .drop-hint {
@@ -565,7 +564,7 @@
               <img
                 id="studioLogoImg"
                 class="studio-logo-img"
-                src="/rising-star-logo.png"
+                src=""
                 alt="Rising Star Music Studio"
               />
             </div>
@@ -680,16 +679,227 @@
   </div>
 
   <script>
-    // Replace with your hosted studio logo image path/URL if needed
-    const STUDIO_LOGO_SRC = "/rising-star-logo.png";
+    function buildRisingStarStudioLogoDataUrl() {
+      const c = document.createElement("canvas");
+      c.width = 760;
+      c.height = 240;
+      const g = c.getContext("2d");
 
+      // Soft dark studio backdrop
+      const bgGrad = g.createLinearGradient(0, 0, c.width, c.height);
+      bgGrad.addColorStop(0, "#192232");
+      bgGrad.addColorStop(0.5, "#141c29");
+      bgGrad.addColorStop(1, "#1b2537");
+      g.fillStyle = bgGrad;
+      g.fillRect(0, 0, c.width, c.height);
+
+      // Left stars arc
+      const leftStars = [
+        [52, 134, 8],
+        [68, 102, 9.5],
+        [94, 75, 11],
+        [128, 56, 12.5],
+        [72, 166, 9],
+        [108, 188, 10.5]
+      ];
+      g.fillStyle = "#94a3b8";
+      leftStars.forEach(([sx, sy, r]) => {
+        drawStar(g, sx, sy, 5, r, r * 0.46, 0);
+        g.fill();
+      });
+
+      // Red swooshes behind star
+      g.save();
+      g.strokeStyle = "#e11d48";
+      g.lineCap = "round";
+      [
+        [118, 162, 145, 92, 238, 86, 6.5],
+        [128, 176, 162, 114, 248, 106, 5.5],
+        [140, 190, 178, 138, 256, 128, 4.2]
+      ].forEach(([x0, y0, cx, cy, x1, y1, lw]) => {
+        g.beginPath();
+        g.lineWidth = lw;
+        g.moveTo(x0, y0);
+        g.quadraticCurveTo(cx, cy, x1, y1);
+        g.stroke();
+      });
+      g.restore();
+
+      // Main red rising star
+      g.save();
+      const starGrad = g.createLinearGradient(255, 16, 255, 128);
+      starGrad.addColorStop(0, "#ff4d5e");
+      starGrad.addColorStop(1, "#b91c1c");
+      g.fillStyle = starGrad;
+      drawStar(g, 258, 68, 5, 54, 23, -0.14);
+      g.fill();
+      g.lineWidth = 2;
+      g.strokeStyle = "rgba(255,255,255,0.22)";
+      g.stroke();
+      g.restore();
+
+      // Brand title: RISING STAR
+      g.save();
+      g.font = '900 44px "Cooper Black", "Arial Black", Georgia, serif';
+      g.textBaseline = "middle";
+      g.fillStyle = "#f8fafc";
+      g.fillText("RISING STAR", 142, 145);
+      g.lineWidth = 1.5;
+      g.strokeStyle = "#38bdf8";
+      g.strokeText("RISING STAR", 142, 145);
+      g.restore();
+
+      // Subtitle: MUSIC STUDIO
+      g.save();
+      g.font = '800 18px "Segoe UI", Roboto, sans-serif';
+      g.fillStyle = "#facc15";
+      g.fillText("MUSIC STUDIO", 218, 182);
+      g.restore();
+
+      // Musical notes & staff lines on right-top
+      g.save();
+      g.strokeStyle = "rgba(226, 232, 240, 0.45)";
+      g.lineWidth = 1.6;
+      for (let s = 0; s < 4; s++) {
+        g.beginPath();
+        g.moveTo(318, 36 + s * 6);
+        g.bezierCurveTo(400, 18 + s * 5, 470, 56 + s * 5, 558, 34 + s * 6);
+        g.stroke();
+      }
+      g.fillStyle = "#fb923c";
+      drawNote(g, 355, 42, "#fb923c");
+      drawNote(g, 474, 48, "#a855f7");
+      drawNote(g, 526, 38, "#facc15");
+      g.restore();
+
+      // Drum kit on right
+      drawDrumKit(g, 535, 118);
+
+      // Electric guitar on far right
+      drawGuitar(g, 668, 128);
+
+      // EST. 2025 badge
+      g.save();
+      g.fillStyle = "#1e293b";
+      g.strokeStyle = "#38bdf8";
+      g.lineWidth = 1.5;
+      roundRect(g, 492, 168, 92, 26, 7);
+      g.fill();
+      g.stroke();
+      g.fillStyle = "#f8fafc";
+      g.font = '700 13px "Segoe UI", sans-serif';
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText("EST. 2025", 538, 181);
+      g.restore();
+
+      return c.toDataURL("image/png");
+    }
+
+    function drawStar(g, cx, cy, spikes, outerR, innerR, rot) {
+      let angle = -Math.PI / 2 + rot;
+      const step = Math.PI / spikes;
+      g.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const x = cx + Math.cos(angle) * r;
+        const y = cy + Math.sin(angle) * r;
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+        angle += step;
+      }
+      g.closePath();
+    }
+
+    function drawNote(g, x, y, color) {
+      g.save();
+      g.fillStyle = color;
+      g.strokeStyle = color;
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.ellipse(x, y + 8, 6.5, 4.8, -0.35, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.moveTo(x + 5.5, y + 7);
+      g.lineTo(x + 5.5, y - 14);
+      g.stroke();
+      g.restore();
+    }
+
+    function drawDrumKit(g, cx, cy) {
+      g.save();
+      // Cymbals
+      g.strokeStyle = "#cbd5e1";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(cx - 56, cy - 28);
+      g.lineTo(cx - 56, cy + 36);
+      g.moveTo(cx + 56, cy - 32);
+      g.lineTo(cx + 56, cy + 36);
+      g.stroke();
+
+      g.fillStyle = "#94a3b8";
+      g.beginPath();
+      g.ellipse(cx - 56, cy - 28, 24, 5.5, -0.08, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.ellipse(cx + 56, cy - 32, 22, 5, 0.08, 0, Math.PI * 2);
+      g.fill();
+
+      // Toms
+      g.fillStyle = "#b45309";
+      g.fillRect(cx - 32, cy - 16, 24, 18);
+      g.fillRect(cx + 8, cy - 16, 24, 18);
+      g.fillStyle = "#e2e8f0";
+      g.fillRect(cx - 32, cy - 17, 24, 4);
+      g.fillRect(cx + 8, cy - 17, 24, 4);
+
+      // Bass drum
+      g.fillStyle = "#cbd5e1";
+      g.beginPath();
+      g.arc(cx, cy + 14, 24, 0, Math.PI * 2);
+      g.fill();
+      g.lineWidth = 3;
+      g.strokeStyle = "#475569";
+      g.stroke();
+      g.restore();
+    }
+
+    function drawGuitar(g, x, y) {
+      g.save();
+      g.translate(x, y);
+      g.rotate(-0.24);
+      g.strokeStyle = "#cbd5e1";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(0, 8);
+      g.lineTo(0, -48);
+      g.stroke();
+
+      g.fillStyle = "#9333ea";
+      g.beginPath();
+      g.ellipse(0, 18, 16, 21, 0, 0, Math.PI * 2);
+      g.fill();
+      g.lineWidth = 2;
+      g.strokeStyle = "#f8fafc";
+      g.stroke();
+      g.restore();
+    }
+
+    function roundRect(g, x, y, w, h, r) {
+      g.beginPath();
+      g.moveTo(x + r, y);
+      g.arcTo(x + w, y, x + w, y + h, r);
+      g.arcTo(x + w, y + h, x, y + h, r);
+      g.arcTo(x, y + h, x, y, r);
+      g.arcTo(x, y, x + w, y, r);
+      g.closePath();
+    }
+
+    const STUDIO_LOGO_SRC = buildRisingStarStudioLogoDataUrl();
     const studioLogoImg = document.getElementById("studioLogoImg");
-    const studioBanner = document.getElementById("studioBanner");
-    if (studioLogoImg && studioBanner) {
+    if (studioLogoImg) {
       studioLogoImg.src = STUDIO_LOGO_SRC;
-      studioLogoImg.onerror = () => {
-        studioBanner.style.display = "none";
-      };
     }
 
     const STORAGE_KEY = "novastem_studio_v2";
@@ -1215,7 +1425,6 @@
       return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
-    // Vocal-range ducked stereo buffer so instrumental/backing stays audible without muting the full mix
     function makeVocalCutBuffer(buf) {
       if (!buf || !audioCtx) return buf;
       const channels = buf.numberOfChannels;
