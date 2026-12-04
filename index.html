@@ -309,6 +309,17 @@
       gap: 12px;
     }
 
+    .fx-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
     .range-item {
       display: flex;
       align-items: center;
@@ -547,6 +558,24 @@
               </div>
             </div>
           </div>
+
+          <div class="fx-bar">
+            <div class="range-item">
+              <span>Delay</span>
+              <input id="delayMixSlider" type="range" min="0" max="1" step="0.02" value="0" />
+              <span id="delayMixVal">0%</span>
+            </div>
+            <div class="range-item">
+              <span>Feedback</span>
+              <input id="delayFbSlider" type="range" min="0" max="0.85" step="0.02" value="0.35" />
+              <span id="delayFbVal">35%</span>
+            </div>
+            <div class="range-item">
+              <span>Reverb</span>
+              <input id="reverbMixSlider" type="range" min="0" max="1" step="0.02" value="0" />
+              <span id="reverbMixVal">0%</span>
+            </div>
+          </div>
         </section>
       </div>
 
@@ -742,6 +771,11 @@
 
     let audioCtx = null;
     let masterGain = null;
+    let delayNode = null;
+    let delayFeedback = null;
+    let delayWet = null;
+    let convolver = null;
+    let reverbWet = null;
     let analyser = null;
     let isPlaying = false;
     let startTime = 0;
@@ -774,7 +808,54 @@
       solo: false
     }));
 
-    function buildTrackGraph(ctx, t, targetMaster) {
+    function createImpulseBuffer(ctx, duration = 2.0, decay = 2.5) {
+      const len = Math.max(1, Math.floor(ctx.sampleRate * duration));
+      const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buf.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+        }
+      }
+      return buf;
+    }
+
+    function attachMasterFx(ctx, inputNode, outputNode) {
+      const delayMixVal = parseFloat(document.getElementById("delayMixSlider").value) || 0;
+      const delayFbVal = parseFloat(document.getElementById("delayFbSlider").value) || 0;
+      const reverbMixVal = parseFloat(document.getElementById("reverbMixSlider").value) || 0;
+
+      const dNode = ctx.createDelay(2.0);
+      dNode.delayTime.value = 0.28;
+
+      const dFb = ctx.createGain();
+      dFb.gain.value = delayFbVal;
+
+      const dWet = ctx.createGain();
+      dWet.gain.value = delayMixVal;
+
+      inputNode.connect(dNode);
+      dNode.connect(dFb);
+      dFb.connect(dNode);
+      dNode.connect(dWet);
+      dWet.connect(outputNode);
+
+      const conv = ctx.createConvolver();
+      conv.buffer = createImpulseBuffer(ctx, 2.2, 2.6);
+
+      const rWet = ctx.createGain();
+      rWet.gain.value = reverbMixVal;
+
+      inputNode.connect(conv);
+      conv.connect(rWet);
+      rWet.connect(outputNode);
+
+      inputNode.connect(outputNode);
+
+      return { dNode, dFb, dWet, conv, rWet };
+    }
+
+    function buildTrackGraph(ctx, t, targetBus) {
       const bandFilter = ctx.createBiquadFilter();
       bandFilter.type = aiStemsApplied ? "allpass" : t.bandType;
       bandFilter.frequency.value = t.bandFreq;
@@ -809,7 +890,7 @@
       midEq.connect(highEq);
       highEq.connect(panNode);
       panNode.connect(gainNode);
-      gainNode.connect(targetMaster);
+      gainNode.connect(targetBus);
 
       return { bandFilter, lowEq, midEq, highEq, panNode, gainNode };
     }
@@ -818,8 +899,17 @@
       if (audioCtx) return;
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       audioCtx = new AudioContextClass();
+
+      const mixBus = audioCtx.createGain();
       masterGain = audioCtx.createGain();
       masterGain.gain.value = parseFloat(document.getElementById("masterVolSlider").value);
+
+      const fx = attachMasterFx(audioCtx, mixBus, masterGain);
+      delayNode = fx.dNode;
+      delayFeedback = fx.dFb;
+      delayWet = fx.dWet;
+      convolver = fx.conv;
+      reverbWet = fx.rWet;
 
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
@@ -828,7 +918,7 @@
       analyser.connect(audioCtx.destination);
 
       tracks.forEach((t) => {
-        const nodes = buildTrackGraph(audioCtx, t, masterGain);
+        const nodes = buildTrackGraph(audioCtx, t, mixBus);
         t.bandFilter = nodes.bandFilter;
         t.lowEq = nodes.lowEq;
         t.midEq = nodes.midEq;
@@ -1053,6 +1143,19 @@
       document.getElementById("masterVolSlider").value = "1";
       document.getElementById("masterVolVal").textContent = "100%";
 
+      document.getElementById("delayMixSlider").value = "0";
+      document.getElementById("delayMixVal").textContent = "0%";
+      document.getElementById("delayFbSlider").value = "0.35";
+      document.getElementById("delayFbVal").textContent = "35%";
+      document.getElementById("reverbMixSlider").value = "0";
+      document.getElementById("reverbMixVal").textContent = "0%";
+
+      if (audioCtx) {
+        if (delayWet) delayWet.gain.setTargetAtTime(0, audioCtx.currentTime, 0.015);
+        if (delayFeedback) delayFeedback.gain.setTargetAtTime(0.35, audioCtx.currentTime, 0.015);
+        if (reverbWet) reverbWet.gain.setTargetAtTime(0, audioCtx.currentTime, 0.015);
+      }
+
       applyVocalCutMode();
       document.getElementById("statusText").textContent = "Mix settings reset";
     }
@@ -1110,9 +1213,14 @@
       if (dur <= 0) return;
       const sr = 44100;
       const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
-      const offline = new OfflineAudioContext(2, Math.max(1, Math.ceil((dur / speed) * sr)), sr);
+      const tailSec = 2.5;
+      const totalSamples = Math.max(1, Math.ceil(((dur / speed) + tailSec) * sr));
+      const offline = new OfflineAudioContext(2, totalSamples, sr);
+
+      const offMixBus = offline.createGain();
       const offMaster = offline.createGain();
       offMaster.gain.value = parseFloat(document.getElementById("masterVolSlider").value);
+      attachMasterFx(offline, offMixBus, offMaster);
       offMaster.connect(offline.destination);
 
       tracks.forEach((t) => {
@@ -1121,7 +1229,7 @@
         src.buffer = t.buffer;
         src.playbackRate.value = speed;
 
-        const nodes = buildTrackGraph(offline, t, offMaster);
+        const nodes = buildTrackGraph(offline, t, offMixBus);
         src.connect(nodes.bandFilter);
         src.start(0);
       });
@@ -1330,6 +1438,21 @@
       const val = parseFloat(e.target.value);
       document.getElementById("masterVolVal").textContent = `${Math.round(val * 100)}%`;
       if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
+    };
+    document.getElementById("delayMixSlider").oninput = (e) => {
+      const val = parseFloat(e.target.value);
+      document.getElementById("delayMixVal").textContent = `${Math.round(val * 100)}%`;
+      if (delayWet && audioCtx) delayWet.gain.setTargetAtTime(val, audioCtx.currentTime, 0.015);
+    };
+    document.getElementById("delayFbSlider").oninput = (e) => {
+      const val = parseFloat(e.target.value);
+      document.getElementById("delayFbVal").textContent = `${Math.round(val * 100)}%`;
+      if (delayFeedback && audioCtx) delayFeedback.gain.setTargetAtTime(val, audioCtx.currentTime, 0.015);
+    };
+    document.getElementById("reverbMixSlider").oninput = (e) => {
+      const val = parseFloat(e.target.value);
+      document.getElementById("reverbMixVal").textContent = `${Math.round(val * 100)}%`;
+      if (reverbWet && audioCtx) reverbWet.gain.setTargetAtTime(val, audioCtx.currentTime, 0.015);
     };
 
     syncScreenState();
