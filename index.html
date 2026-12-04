@@ -562,7 +562,7 @@
             <div class="vis-hint" id="visHint">Load an MP3 / audio file to start mixing</div>
           </div>
 
-          <input id="seekSlider" class="seek-bar" type="range" min="0" max="100" step="0.1" value="0" title="Click or drag to seek" />
+          <input id="seekSlider" class="seek-bar" type="range" min="0" max="100" step="0.05" value="0" title="Click or drag to seek" />
 
           <div class="controls-row">
             <div class="row" style="gap:6px;">
@@ -831,6 +831,7 @@
     let isSeeking = false;
     let startTime = 0;
     let pauseOffset = 0;
+    let activeRate = 1;
     let vocalCutEnabled = false;
     let semitoneShift = 0;
     let sourceBuffer = null;
@@ -867,6 +868,11 @@
 
     function getPitchRatio() {
       return Math.pow(2, semitoneShift / 12);
+    }
+
+    function getTargetRate() {
+      const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
+      return Math.max(0.1, speed * getPitchRatio());
     }
 
     function formatKeyShift(st) {
@@ -1066,10 +1072,10 @@
     }
 
     function getCurrentTrackTime() {
-      if (!isPlaying || !audioCtx) return pauseOffset;
-      const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
-      const rate = speed * getPitchRatio();
-      return Math.max(0, (audioCtx.currentTime - startTime) * rate);
+      const dur = getMaxDuration();
+      if (!isPlaying || !audioCtx) return Math.min(dur, Math.max(0, pauseOffset));
+      const elapsed = Math.max(0, audioCtx.currentTime - startTime);
+      return Math.min(dur, Math.max(0, pauseOffset + elapsed * activeRate));
     }
 
     function stopSources() {
@@ -1094,13 +1100,12 @@
         return;
       }
 
+      const rawOffset = customOffset !== null ? customOffset : getCurrentTrackTime();
+      const offset = Math.max(0, Math.min(Math.max(0, dur - 0.02), rawOffset));
+      const rate = getTargetRate();
+
       stopSources();
       refreshAllTracks();
-
-      const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
-      const rate = speed * getPitchRatio();
-      const rawOffset = customOffset !== null ? customOffset : pauseOffset;
-      const offset = Math.max(0, Math.min(dur - 0.01, rawOffset));
 
       tracks.forEach((t) => {
         if (!t.buffer) return;
@@ -1113,7 +1118,8 @@
       });
 
       pauseOffset = offset;
-      startTime = audioCtx.currentTime - offset / rate;
+      activeRate = rate;
+      startTime = audioCtx.currentTime;
       isPlaying = true;
       document.getElementById("visHint").style.display = "none";
       document.getElementById("playBtn").textContent = "Pause";
@@ -1141,10 +1147,11 @@
     async function seekToSeconds(targetSec) {
       const dur = getMaxDuration();
       if (dur <= 0) return;
-      const clamped = Math.max(0, Math.min(Math.max(0, dur - 0.05), targetSec));
+      const clamped = Math.max(0, Math.min(Math.max(0, dur - 0.02), targetSec));
       pauseOffset = clamped;
       document.getElementById("timeDisplay").textContent = `${fmtTime(clamped)} / ${fmtTime(dur)}`;
       if (!isSeeking) {
+        document.getElementById("seekSlider").max = String(dur);
         document.getElementById("seekSlider").value = String(clamped);
       }
       if (isPlaying) {
@@ -1173,7 +1180,6 @@
       for (let ch = 0; ch < channels; ch++) {
         const src = buf.getChannelData(ch);
         const dst = out.getChannelData(ch);
-        // Smooth 1-pole vocal band (~300 Hz - 3.4 kHz) attenuation
         let lpVocal = 0;
         let hpLow = 0;
         const aVocal = 1 - Math.exp(-2 * Math.PI * 3400 / buf.sampleRate);
@@ -1243,14 +1249,11 @@
       onChange(next, el);
     }
 
-    function updateSpeedValue(val, el) {
+    function updateSpeedValue(val) {
       document.getElementById("speedVal").textContent = `${val.toFixed(2)}x`;
       if (isPlaying && audioCtx) {
-        const prev = parseFloat(el.dataset.prev || "1") || 1;
-        const cur = Math.max(0, (audioCtx.currentTime - startTime) * prev);
-        playMix(cur);
+        playMix(getCurrentTrackTime());
       }
-      el.dataset.prev = String(val);
     }
 
     function updateMasterValue(val) {
@@ -1295,7 +1298,6 @@
       });
 
       document.getElementById("speedSlider").value = "1";
-      document.getElementById("speedSlider").dataset.prev = "1";
       document.getElementById("speedVal").textContent = "1.00x";
       document.getElementById("masterVolSlider").value = "1";
       document.getElementById("masterVolVal").textContent = "100%";
@@ -1373,8 +1375,7 @@
       const dur = getMaxDuration();
       if (dur <= 0) return;
       const sr = 44100;
-      const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
-      const rate = speed * getPitchRatio();
+      const rate = getTargetRate();
       const tailSec = 2.5;
       const totalSamples = Math.max(1, Math.ceil(((dur / rate) + tailSec) * sr));
       const offline = new OfflineAudioContext(2, totalSamples, sr);
@@ -1624,16 +1625,22 @@
       ctx2d.clearRect(0, 0, canvas.width, canvas.height);
 
       const dur = getMaxDuration();
+      if (dur > 0) {
+        seekSlider.max = String(dur);
+      }
+
       if (isPlaying && audioCtx && dur > 0) {
         const cur = getCurrentTrackTime();
-        if (cur >= dur) stopMix();
-        else {
+        if (cur >= dur - 0.02) {
+          stopMix();
+        } else {
           document.getElementById("timeDisplay").textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
           if (!isSeeking) seekSlider.value = String(cur);
         }
       } else {
-        document.getElementById("timeDisplay").textContent = `${fmtTime(pauseOffset)} / ${fmtTime(dur)}`;
-        if (!isSeeking) seekSlider.value = String(pauseOffset);
+        const clampedOffset = Math.min(dur, Math.max(0, pauseOffset));
+        document.getElementById("timeDisplay").textContent = `${fmtTime(clampedOffset)} / ${fmtTime(dur)}`;
+        if (!isSeeking) seekSlider.value = String(clampedOffset);
       }
 
       if (analyser && isPlaying) {
@@ -1665,12 +1672,12 @@
     seekSlider.addEventListener("input", (e) => {
       const dur = getMaxDuration();
       if (dur <= 0) return;
-      const val = parseFloat(e.target.value) || 0;
+      const val = Math.min(dur, Math.max(0, parseFloat(e.target.value) || 0));
       document.getElementById("timeDisplay").textContent = `${fmtTime(val)} / ${fmtTime(dur)}`;
     });
     seekSlider.addEventListener("change", async (e) => {
       const dur = getMaxDuration();
-      const val = parseFloat(e.target.value) || 0;
+      const val = Math.min(dur, Math.max(0, parseFloat(e.target.value) || 0));
       isSeeking = false;
       if (dur > 0) {
         await seekToSeconds(val);
@@ -1712,7 +1719,7 @@
       applyVocalCutMode();
     };
 
-    document.getElementById("speedSlider").oninput = (e) => updateSpeedValue(parseFloat(e.target.value) || 1, e.target);
+    document.getElementById("speedSlider").oninput = (e) => updateSpeedValue(parseFloat(e.target.value) || 1);
     document.getElementById("speedDownBtn").onclick = () => stepSlider("speedSlider", -0.01, 0.6, 1.4, 2, updateSpeedValue);
     document.getElementById("speedUpBtn").onclick = () => stepSlider("speedSlider", 0.01, 0.6, 1.4, 2, updateSpeedValue);
 
