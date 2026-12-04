@@ -75,6 +75,13 @@
       color: #ffffff;
     }
 
+    button.fx-on {
+      background: #0ea5e9;
+      border-color: #0ea5e9;
+      color: #081018;
+      font-weight: 700;
+    }
+
     button.ghost {
       background: transparent;
     }
@@ -365,6 +372,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
     }
 
     .track-title {
@@ -379,11 +387,13 @@
 
     .ms-group {
       display: flex;
-      gap: 6px;
+      gap: 5px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
 
     .ms-group button {
-      padding: 4px 9px;
+      padding: 4px 8px;
       font-size: 11px;
     }
 
@@ -767,15 +777,18 @@
     };
 
     const STEM_CONFIG = [
-      { name: "Vocals", vol: 1.0, pan: 0, muted: false, bandType: "bandpass", freq: 1400, q: 0.7 },
-      { name: "Drums", vol: 0.35, pan: 0, muted: false, bandType: "highpass", freq: 2500, q: 0.7 },
-      { name: "Bass", vol: 0.45, pan: 0, muted: false, bandType: "lowpass", freq: 220, q: 0.8 },
-      { name: "Lead Guitar", vol: 0.25, pan: 0.25, muted: false, bandType: "peaking", freq: 2200, q: 1.2 },
-      { name: "Keyboard 🎹", vol: 0.25, pan: -0.25, muted: false, bandType: "peaking", freq: 850, q: 1.0 },
-      { name: "Instrumental", vol: 0.0, pan: 0, muted: true, bandType: "allpass", freq: 1000, q: 1.0 }
+      { name: "Vocals", vol: 1.0, pan: 0, muted: false, delayOn: true, reverbOn: true, bandType: "bandpass", freq: 1400, q: 0.7 },
+      { name: "Drums", vol: 0.35, pan: 0, muted: false, delayOn: false, reverbOn: false, bandType: "highpass", freq: 2500, q: 0.7 },
+      { name: "Bass", vol: 0.45, pan: 0, muted: false, delayOn: false, reverbOn: false, bandType: "lowpass", freq: 220, q: 0.8 },
+      { name: "Lead Guitar", vol: 0.25, pan: 0.25, muted: false, delayOn: true, reverbOn: true, bandType: "peaking", freq: 2200, q: 1.2 },
+      { name: "Keyboard 🎹", vol: 0.25, pan: -0.25, muted: false, delayOn: true, reverbOn: true, bandType: "peaking", freq: 850, q: 1.0 },
+      { name: "Instrumental", vol: 0.0, pan: 0, muted: true, delayOn: true, reverbOn: true, bandType: "allpass", freq: 1000, q: 1.0 }
     ];
 
     let audioCtx = null;
+    let dryBus = null;
+    let delaySendBus = null;
+    let reverbSendBus = null;
     let masterGain = null;
     let delayNode = null;
     let delayFeedback = null;
@@ -806,6 +819,8 @@
       lowEq: null,
       midEq: null,
       highEq: null,
+      delaySendNode: null,
+      reverbSendNode: null,
       volume: cfg.vol,
       pan: cfg.pan,
       low: 0,
@@ -813,6 +828,8 @@
       high: 0,
       muted: cfg.muted,
       solo: false,
+      delayOn: cfg.delayOn,
+      reverbOn: cfg.reverbOn,
       _preCutMuted: cfg.muted,
       _preCutVol: cfg.vol
     }));
@@ -838,7 +855,7 @@
       return buf;
     }
 
-    function attachMasterFx(ctx, inputNode, outputNode) {
+    function attachMasterFx(ctx, dBus, delSendBus, revSendBus, outputNode) {
       const delayMixVal = parseFloat(document.getElementById("delayMixSlider").value) || 0;
       const delayFbVal = parseFloat(document.getElementById("delayFbSlider").value) || 0;
       const reverbMixVal = parseFloat(document.getElementById("reverbMixSlider").value) || 0;
@@ -852,7 +869,7 @@
       const dWet = ctx.createGain();
       dWet.gain.value = delayMixVal;
 
-      inputNode.connect(dNode);
+      delSendBus.connect(dNode);
       dNode.connect(dFb);
       dFb.connect(dNode);
       dNode.connect(dWet);
@@ -864,16 +881,16 @@
       const rWet = ctx.createGain();
       rWet.gain.value = reverbMixVal;
 
-      inputNode.connect(conv);
+      revSendBus.connect(conv);
       conv.connect(rWet);
       rWet.connect(outputNode);
 
-      inputNode.connect(outputNode);
+      dBus.connect(outputNode);
 
       return { dNode, dFb, dWet, conv, rWet };
     }
 
-    function buildTrackGraph(ctx, t, targetBus) {
+    function buildTrackGraph(ctx, t, targetDryBus, targetDelayBus, targetReverbBus) {
       const bandFilter = ctx.createBiquadFilter();
       bandFilter.type = aiStemsApplied ? "allpass" : t.bandType;
       bandFilter.frequency.value = t.bandFreq;
@@ -903,14 +920,25 @@
       const audible = !t.muted && (!anySolo || t.solo);
       gainNode.gain.value = audible ? Math.max(0, Math.min(1.5, t.volume)) : 0;
 
+      const delaySendNode = ctx.createGain();
+      delaySendNode.gain.value = t.delayOn ? 1 : 0;
+
+      const reverbSendNode = ctx.createGain();
+      reverbSendNode.gain.value = t.reverbOn ? 1 : 0;
+
       bandFilter.connect(lowEq);
       lowEq.connect(midEq);
       midEq.connect(highEq);
       highEq.connect(panNode);
       panNode.connect(gainNode);
-      gainNode.connect(targetBus);
 
-      return { bandFilter, lowEq, midEq, highEq, panNode, gainNode };
+      gainNode.connect(targetDryBus);
+      gainNode.connect(delaySendNode);
+      delaySendNode.connect(targetDelayBus);
+      gainNode.connect(reverbSendNode);
+      reverbSendNode.connect(targetReverbBus);
+
+      return { bandFilter, lowEq, midEq, highEq, panNode, gainNode, delaySendNode, reverbSendNode };
     }
 
     function initAudio() {
@@ -918,11 +946,14 @@
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       audioCtx = new AudioContextClass();
 
-      const mixBus = audioCtx.createGain();
+      dryBus = audioCtx.createGain();
+      delaySendBus = audioCtx.createGain();
+      reverbSendBus = audioCtx.createGain();
+
       masterGain = audioCtx.createGain();
       masterGain.gain.value = parseFloat(document.getElementById("masterVolSlider").value);
 
-      const fx = attachMasterFx(audioCtx, mixBus, masterGain);
+      const fx = attachMasterFx(audioCtx, dryBus, delaySendBus, reverbSendBus, masterGain);
       delayNode = fx.dNode;
       delayFeedback = fx.dFb;
       delayWet = fx.dWet;
@@ -936,13 +967,15 @@
       analyser.connect(audioCtx.destination);
 
       tracks.forEach((t) => {
-        const nodes = buildTrackGraph(audioCtx, t, mixBus);
+        const nodes = buildTrackGraph(audioCtx, t, dryBus, delaySendBus, reverbSendBus);
         t.bandFilter = nodes.bandFilter;
         t.lowEq = nodes.lowEq;
         t.midEq = nodes.midEq;
         t.highEq = nodes.highEq;
         t.panNode = nodes.panNode;
         t.gainNode = nodes.gainNode;
+        t.delaySendNode = nodes.delaySendNode;
+        t.reverbSendNode = nodes.reverbSendNode;
         applyTrackParams(t);
       });
     }
@@ -957,6 +990,8 @@
       t.lowEq.gain.setTargetAtTime(t.low, audioCtx.currentTime, 0.015);
       t.midEq.gain.setTargetAtTime(t.mid, audioCtx.currentTime, 0.015);
       t.highEq.gain.setTargetAtTime(t.high, audioCtx.currentTime, 0.015);
+      if (t.delaySendNode) t.delaySendNode.gain.setTargetAtTime(t.delayOn ? 1 : 0, audioCtx.currentTime, 0.015);
+      if (t.reverbSendNode) t.reverbSendNode.gain.setTargetAtTime(t.reverbOn ? 1 : 0, audioCtx.currentTime, 0.015);
     }
 
     function refreshAllTracks() {
@@ -1177,6 +1212,8 @@
         t.high = 0;
         t.muted = cfg.muted;
         t.solo = false;
+        t.delayOn = cfg.delayOn;
+        t.reverbOn = cfg.reverbOn;
         t._preCutMuted = cfg.muted;
         t._preCutVol = cfg.vol;
       });
@@ -1262,10 +1299,12 @@
       const totalSamples = Math.max(1, Math.ceil(((dur / rate) + tailSec) * sr));
       const offline = new OfflineAudioContext(2, totalSamples, sr);
 
-      const offMixBus = offline.createGain();
+      const offDryBus = offline.createGain();
+      const offDelSendBus = offline.createGain();
+      const offRevSendBus = offline.createGain();
       const offMaster = offline.createGain();
       offMaster.gain.value = parseFloat(document.getElementById("masterVolSlider").value);
-      attachMasterFx(offline, offMixBus, offMaster);
+      attachMasterFx(offline, offDryBus, offDelSendBus, offRevSendBus, offMaster);
       offMaster.connect(offline.destination);
 
       tracks.forEach((t) => {
@@ -1274,7 +1313,7 @@
         src.buffer = t.buffer;
         src.playbackRate.value = rate;
 
-        const nodes = buildTrackGraph(offline, t, offMixBus);
+        const nodes = buildTrackGraph(offline, t, offDryBus, offDelSendBus, offRevSendBus);
         src.connect(nodes.bandFilter);
         src.start(0);
       });
@@ -1340,8 +1379,10 @@
               <div class="track-state">${t.buffer ? (t.muted ? "Muted" : "Active") : "Empty"}</div>
             </div>
             <div class="ms-group">
-              <button class="mute-btn ${t.muted ? "active" : ""}">M</button>
-              <button class="solo-btn ${t.solo ? "active" : ""}">S</button>
+              <button class="mute-btn ${t.muted ? "active" : ""}" title="Mute Track">M</button>
+              <button class="solo-btn ${t.solo ? "active" : ""}" title="Solo Track">S</button>
+              <button class="dly-btn ${t.delayOn ? "fx-on" : ""}" title="Toggle Delay Send">DLY</button>
+              <button class="rev-btn ${t.reverbOn ? "fx-on" : ""}" title="Toggle Reverb Send">REV</button>
             </div>
           </div>
           <div class="slider-line">
@@ -1371,6 +1412,16 @@
         el.querySelector(".solo-btn").onclick = () => {
           t.solo = !t.solo;
           refreshAllTracks();
+          renderTracksUI();
+        };
+        el.querySelector(".dly-btn").onclick = () => {
+          t.delayOn = !t.delayOn;
+          applyTrackParams(t);
+          renderTracksUI();
+        };
+        el.querySelector(".rev-btn").onclick = () => {
+          t.reverbOn = !t.reverbOn;
+          applyTrackParams(t);
           renderTracksUI();
         };
         el.querySelector(".vol-slider").oninput = (e) => {
