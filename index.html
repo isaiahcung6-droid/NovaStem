@@ -676,7 +676,6 @@
       c.height = 290;
       const g = c.getContext("2d");
 
-      // Rich studio backdrop with subtle glow
       const bgGrad = g.createRadialGradient(340, 145, 30, 460, 145, 520);
       bgGrad.addColorStop(0, "#243249");
       bgGrad.addColorStop(0.55, "#161f2e");
@@ -684,7 +683,6 @@
       g.fillStyle = bgGrad;
       g.fillRect(0, 0, c.width, c.height);
 
-      // Subtle decorative accent ring behind star
       g.save();
       g.strokeStyle = "rgba(56, 189, 248, 0.14)";
       g.lineWidth = 2;
@@ -693,7 +691,6 @@
       g.stroke();
       g.restore();
 
-      // Left stars arc
       const leftStars = [
         [68, 168, 9],
         [86, 130, 11],
@@ -708,7 +705,6 @@
         g.fill();
       });
 
-      // Red swooshes behind star
       g.save();
       g.lineCap = "round";
       [
@@ -725,7 +721,6 @@
       });
       g.restore();
 
-      // Main red rising star with clean highlight
       g.save();
       g.shadowColor = "rgba(244, 63, 94, 0.45)";
       g.shadowBlur = 18;
@@ -742,7 +737,6 @@
       g.stroke();
       g.restore();
 
-      // Brand title: RISING STAR
       g.save();
       g.font = '900 54px "Cooper Black", "Arial Black", Georgia, serif';
       g.textBaseline = "middle";
@@ -756,15 +750,12 @@
       g.strokeText("RISING STAR", 172, 182);
       g.restore();
 
-      // Subtitle: MUSIC STUDIO
       g.save();
       g.font = '800 22px "Segoe UI", Roboto, sans-serif';
-      g.letterSpacing = "2px";
       g.fillStyle = "#facc15";
       g.fillText("MUSIC STUDIO", 268, 226);
       g.restore();
 
-      // Musical notes & staff lines on upper right
       g.save();
       g.strokeStyle = "rgba(226, 232, 240, 0.5)";
       g.lineWidth = 1.8;
@@ -780,13 +771,9 @@
       drawNote(g, 646, 44, "#facc15");
       g.restore();
 
-      // Drum kit on right
       drawDrumKit(g, 658, 144);
-
-      // Electric guitar on far right
       drawGuitar(g, 818, 156);
 
-      // EST. 2025 badge
       g.save();
       g.fillStyle = "#172234";
       g.strokeStyle = "#38bdf8";
@@ -853,7 +840,6 @@
 
     function drawDrumKit(g, cx, cy) {
       g.save();
-      // Stands & cymbals
       g.strokeStyle = "#cbd5e1";
       g.lineWidth = 2.4;
       g.beginPath();
@@ -881,7 +867,6 @@
       g.ellipse(cx + 68, cy - 38, 26, 6, 0.08, 0, Math.PI * 2);
       g.fill();
 
-      // Rack toms
       g.fillStyle = "#b45309";
       g.fillRect(cx - 38, cy - 20, 28, 22);
       g.fillRect(cx + 10, cy - 20, 28, 22);
@@ -889,7 +874,6 @@
       g.fillRect(cx - 38, cy - 21, 28, 4.5);
       g.fillRect(cx + 10, cy - 21, 28, 4.5);
 
-      // Bass drum
       g.fillStyle = "#e2e8f0";
       g.beginPath();
       g.arc(cx, cy + 16, 28, 0, Math.PI * 2);
@@ -1122,7 +1106,7 @@
     let isSeeking = false;
     let startTime = 0;
     let pauseOffset = 0;
-    let activeRate = 1;
+    let activeSpeedRate = 1;
     let vocalCutEnabled = false;
     let semitoneShift = 0;
     let sourceBuffer = null;
@@ -1136,6 +1120,7 @@
       bandQ: cfg.q,
       buffer: null,
       source: null,
+      pitchShifter: null,
       bandFilter: null,
       gainNode: null,
       panNode: null,
@@ -1161,9 +1146,9 @@
       return Math.pow(2, semitoneShift / 12);
     }
 
-    function getTargetRate() {
-      const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
-      return Math.max(0.1, speed * getPitchRatio());
+    // Speed is strictly tempo/playbackRate, independent of Key pitch shift
+    function getTargetSpeedRate() {
+      return Math.max(0.5, Math.min(2.0, parseFloat(document.getElementById("speedSlider").value) || 1));
     }
 
     function formatKeyShift(st) {
@@ -1171,11 +1156,106 @@
       return `${st} st`;
     }
 
+    // Granular pitch shifter node that shifts pitch without changing playback speed
+    function createIndependentPitchShifter(ctx, pitchSemitones) {
+      const ratio = Math.pow(2, pitchSemitones / 12);
+      const input = ctx.createGain();
+      const output = ctx.createGain();
+
+      if (Math.abs(pitchSemitones) === 0 || Math.abs(ratio - 1) < 1e-5) {
+        input.connect(output);
+        return {
+          input,
+          output,
+          setSemitones() {},
+          dispose() {
+            try { input.disconnect(); } catch (_) {}
+            try { output.disconnect(); } catch (_) {}
+          }
+        };
+      }
+
+      const grainDuration = 0.085; // 85ms grain for smooth musical pitch shift
+      const grainSamples = Math.max(128, Math.floor(ctx.sampleRate * grainDuration));
+      const bufferSeconds = 0.36;
+      const ringLen = Math.max(grainSamples * 4, Math.ceil(ctx.sampleRate * bufferSeconds));
+
+      const scriptNode = ctx.createScriptProcessor(2048, 2, 2);
+      const ringL = new Float32Array(ringLen);
+      const ringR = new Float32Array(ringLen);
+      let writeIdx = 0;
+
+      // Two overlapping grains (180 deg out of phase) with Hann window
+      let phaseA = 0;
+      let phaseB = 0.5;
+      const inc = (1 - ratio) / grainSamples;
+
+      scriptNode.onaudioprocess = (e) => {
+        const inL = e.inputBuffer.getChannelData(0);
+        const inR = e.inputBuffer.numberOfChannels > 1 ? e.inputBuffer.getChannelData(1) : inL;
+        const outL = e.outputBuffer.getChannelData(0);
+        const outR = e.outputBuffer.numberOfChannels > 1 ? e.outputBuffer.getChannelData(1) : outL;
+        const len = outL.length;
+
+        for (let i = 0; i < len; i++) {
+          ringL[writeIdx] = inL[i];
+          ringR[writeIdx] = inR[i];
+
+          // Grain A
+          let envA = 0.5 * (1 - Math.cos(2 * Math.PI * phaseA));
+          let readPosA = writeIdx - grainSamples * 0.5 - phaseA * grainSamples * ratio;
+          while (readPosA < 0) readPosA += ringLen;
+          let idxA0 = Math.floor(readPosA) % ringLen;
+          let idxA1 = (idxA0 + 1) % ringLen;
+          let fracA = readPosA - Math.floor(readPosA);
+          let sampAL = ringL[idxA0] * (1 - fracA) + ringL[idxA1] * fracA;
+          let sampAR = ringR[idxA0] * (1 - fracA) + ringR[idxA1] * fracA;
+
+          // Grain B
+          let envB = 0.5 * (1 - Math.cos(2 * Math.PI * phaseB));
+          let readPosB = writeIdx - grainSamples * 0.5 - phaseB * grainSamples * ratio;
+          while (readPosB < 0) readPosB += ringLen;
+          let idxB0 = Math.floor(readPosB) % ringLen;
+          let idxB1 = (idxB0 + 1) % ringLen;
+          let fracB = readPosB - Math.floor(readPosB);
+          let sampBL = ringL[idxB0] * (1 - fracB) + ringL[idxB1] * fracB;
+          let sampBR = ringR[idxB0] * (1 - fracB) + ringR[idxB1] * fracB;
+
+          const norm = 1 / Math.max(0.5, envA + envB);
+          outL[i] = (sampAL * envA + sampBL * envB) * norm;
+          outR[i] = (sampAR * envA + sampBR * envB) * norm;
+
+          phaseA += inc;
+          if (phaseA >= 1) phaseA -= 1;
+          if (phaseA < 0) phaseA += 1;
+
+          phaseB += inc;
+          if (phaseB >= 1) phaseB -= 1;
+          if (phaseB < 0) phaseB += 1;
+
+          writeIdx = (writeIdx + 1) % ringLen;
+        }
+      };
+
+      input.connect(scriptNode);
+      scriptNode.connect(output);
+
+      return {
+        input,
+        output,
+        dispose() {
+          try { input.disconnect(); } catch (_) {}
+          try { scriptNode.disconnect(); } catch (_) {}
+          try { output.disconnect(); } catch (_) {}
+        }
+      };
+    }
+
     function applyKeyNaturalnessCurve(ctx, warmthNode, deHarshNode) {
       if (!ctx || !warmthNode || !deHarshNode) return;
       const now = ctx.currentTime;
-      const highCutDb = semitoneShift > 0 ? -Math.min(7.5, semitoneShift * 1.15) : Math.min(2.5, Math.abs(semitoneShift) * 0.35);
-      const lowWarmDb = semitoneShift > 0 ? Math.min(3.5, semitoneShift * 0.5) : 0;
+      const highCutDb = semitoneShift > 0 ? -Math.min(5.5, semitoneShift * 0.85) : Math.min(2.0, Math.abs(semitoneShift) * 0.25);
+      const lowWarmDb = semitoneShift > 0 ? Math.min(2.5, semitoneShift * 0.35) : 0;
       warmthNode.gain.setTargetAtTime(lowWarmDb, now, 0.02);
       deHarshNode.gain.setTargetAtTime(highCutDb, now, 0.02);
     }
@@ -1366,7 +1446,7 @@
       const dur = getMaxDuration();
       if (!isPlaying || !audioCtx) return Math.min(dur, Math.max(0, pauseOffset));
       const elapsed = Math.max(0, audioCtx.currentTime - startTime);
-      return Math.min(dur, Math.max(0, pauseOffset + elapsed * activeRate));
+      return Math.min(dur, Math.max(0, pauseOffset + elapsed * activeSpeedRate));
     }
 
     function stopSources() {
@@ -1375,6 +1455,10 @@
           try { t.source.stop(); } catch (_) {}
           try { t.source.disconnect(); } catch (_) {}
           t.source = null;
+        }
+        if (t.pitchShifter) {
+          t.pitchShifter.dispose();
+          t.pitchShifter = null;
         }
       });
     }
@@ -1393,7 +1477,7 @@
 
       const rawOffset = customOffset !== null ? customOffset : getCurrentTrackTime();
       const offset = Math.max(0, Math.min(Math.max(0, dur - 0.02), rawOffset));
-      const rate = getTargetRate();
+      const speedRate = getTargetSpeedRate();
 
       stopSources();
       refreshAllTracks();
@@ -1402,14 +1486,19 @@
         if (!t.buffer) return;
         const src = audioCtx.createBufferSource();
         src.buffer = t.buffer;
-        src.playbackRate.setValueAtTime(rate, audioCtx.currentTime);
-        src.connect(t.bandFilter);
+        src.playbackRate.setValueAtTime(speedRate, audioCtx.currentTime);
+
+        const shifter = createIndependentPitchShifter(audioCtx, semitoneShift);
+        src.connect(shifter.input);
+        shifter.output.connect(t.bandFilter);
         src.start(0, offset);
+
         t.source = src;
+        t.pitchShifter = shifter;
       });
 
       pauseOffset = offset;
-      activeRate = rate;
+      activeSpeedRate = speedRate;
       startTime = audioCtx.currentTime;
       isPlaying = true;
       document.getElementById("visHint").style.display = "none";
@@ -1661,13 +1750,62 @@
       if (file) await handleSelectedFile(file);
     });
 
+    function pitchShiftAudioBuffer(buf, semitones) {
+      if (!buf || Math.abs(semitones) === 0) return buf;
+      const ratio = Math.pow(2, semitones / 12);
+      const sr = buf.sampleRate;
+      const channels = buf.numberOfChannels;
+      const out = new AudioContext();
+      const rendered = out.createBuffer(channels, buf.length, sr);
+      out.close();
+
+      const grainSamples = Math.max(128, Math.floor(sr * 0.085));
+      for (let ch = 0; ch < channels; ch++) {
+        const src = buf.getChannelData(ch);
+        const dst = rendered.getChannelData(ch);
+        let phaseA = 0;
+        let phaseB = 0.5;
+        const inc = (1 - ratio) / grainSamples;
+
+        for (let i = 0; i < src.length; i++) {
+          const envA = 0.5 * (1 - Math.cos(2 * Math.PI * phaseA));
+          let posA = i - grainSamples * 0.5 - phaseA * grainSamples * ratio;
+          while (posA < 0) posA += src.length;
+          const a0 = Math.floor(posA) % src.length;
+          const a1 = (a0 + 1) % src.length;
+          const fA = posA - Math.floor(posA);
+          const sA = src[a0] * (1 - fA) + src[a1] * fA;
+
+          const envB = 0.5 * (1 - Math.cos(2 * Math.PI * phaseB));
+          let posB = i - grainSamples * 0.5 - phaseB * grainSamples * ratio;
+          while (posB < 0) posB += src.length;
+          const b0 = Math.floor(posB) % src.length;
+          const b1 = (b0 + 1) % src.length;
+          const fB = posB - Math.floor(posB);
+          const sB = src[b0] * (1 - fB) + src[b1] * fB;
+
+          const norm = 1 / Math.max(0.5, envA + envB);
+          dst[i] = (sA * envA + sB * envB) * norm;
+
+          phaseA += inc;
+          if (phaseA >= 1) phaseA -= 1;
+          if (phaseA < 0) phaseA += 1;
+
+          phaseB += inc;
+          if (phaseB >= 1) phaseB -= 1;
+          if (phaseB < 0) phaseB += 1;
+        }
+      }
+      return rendered;
+    }
+
     async function exportMixToWav() {
       const dur = getMaxDuration();
       if (dur <= 0) return;
       const sr = 44100;
-      const rate = getTargetRate();
+      const speedRate = getTargetSpeedRate();
       const tailSec = 2.5;
-      const totalSamples = Math.max(1, Math.ceil(((dur / rate) + tailSec) * sr));
+      const totalSamples = Math.max(1, Math.ceil(((dur / speedRate) + tailSec) * sr));
       const offline = new OfflineAudioContext(2, totalSamples, sr);
 
       const offDryBus = offline.createGain();
@@ -1680,9 +1818,10 @@
 
       tracks.forEach((t) => {
         if (!t.buffer) return;
+        const shiftedBuf = semitoneShift !== 0 ? pitchShiftAudioBuffer(t.buffer, semitoneShift) : t.buffer;
         const src = offline.createBufferSource();
-        src.buffer = t.buffer;
-        src.playbackRate.value = rate;
+        src.buffer = shiftedBuf;
+        src.playbackRate.value = speedRate;
 
         const nodes = buildTrackGraph(offline, t, offDryBus, offDelSendBus, offRevSendBus);
         src.connect(nodes.bandFilter);
