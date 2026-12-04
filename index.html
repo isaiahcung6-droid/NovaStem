@@ -552,8 +552,10 @@
           </div>
 
           <div class="controls-row">
-            <div class="row">
+            <div class="row" style="gap:6px;">
+              <button id="bwBtn" title="Rewind 5 seconds">BW</button>
               <button class="primary" id="playBtn">Play</button>
+              <button id="fwBtn" title="Forward 5 seconds">FW</button>
               <button id="stopBtn">Stop</button>
               <button id="exportWavBtn">Export WAV</button>
             </div>
@@ -627,6 +629,7 @@
     const STORAGE_KEY = "novastem_studio_v2";
     const TRIAL_DAYS = 3;
     const FREE_TRACK_LIMIT = 5;
+    const SEEK_STEP_SEC = 5;
 
     function loadState() {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
@@ -1046,7 +1049,7 @@
       const speed = parseFloat(document.getElementById("speedSlider").value) || 1;
       const rate = speed * getPitchRatio();
       const rawOffset = customOffset !== null ? customOffset : pauseOffset;
-      const offset = Math.max(0, rawOffset % dur);
+      const offset = Math.max(0, Math.min(dur - 0.01, rawOffset));
 
       tracks.forEach((t) => {
         if (!t.buffer) return;
@@ -1085,6 +1088,18 @@
       pauseOffset = 0;
       document.getElementById("playBtn").textContent = "Play";
       document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
+    }
+
+    async function seekBySeconds(deltaSec) {
+      const dur = getMaxDuration();
+      if (dur <= 0) return;
+      const cur = getCurrentTrackTime();
+      const target = Math.max(0, Math.min(Math.max(0, dur - 0.05), cur + deltaSec));
+      pauseOffset = target;
+      document.getElementById("timeDisplay").textContent = `${fmtTime(target)} / ${fmtTime(dur)}`;
+      if (isPlaying) {
+        await playMix(target);
+      }
     }
 
     function fmtTime(sec) {
@@ -1528,6 +1543,8 @@
       document.getElementById("upgradeMsg").textContent = "Pro ($10/mo) activated.";
     };
 
+    document.getElementById("bwBtn").onclick = () => seekBySeconds(-SEEK_STEP_SEC);
+    document.getElementById("fwBtn").onclick = () => seekBySeconds(SEEK_STEP_SEC);
     document.getElementById("keyDownBtn").onclick = () => setSemitoneShift(semitoneShift - 1);
     document.getElementById("keyUpBtn").onclick = () => setSemitoneShift(semitoneShift + 1);
     document.getElementById("resetMixBtn").onclick = resetMixSettings;
