@@ -86,6 +86,14 @@
       background: transparent;
     }
 
+    button.mini-step {
+      padding: 2px 7px;
+      font-size: 12px;
+      line-height: 1.25;
+      border-radius: 6px;
+      font-weight: 700;
+    }
+
     input[type="text"],
     input[type="password"] {
       width: 100%;
@@ -311,6 +319,13 @@
       padding: 0 12px;
     }
 
+    .seek-bar {
+      width: 100% !important;
+      height: 6px;
+      accent-color: var(--power-blue);
+      cursor: pointer;
+    }
+
     .controls-row {
       display: flex;
       flex-wrap: wrap;
@@ -322,7 +337,7 @@
     .fx-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
+      gap: 12px;
       align-items: center;
       background: var(--card-2);
       border: 1px solid var(--border);
@@ -333,13 +348,13 @@
     .range-item {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       font-size: 12px;
       color: var(--muted);
     }
 
     input[type="range"] {
-      width: 92px;
+      width: 82px;
       accent-color: var(--accent);
       cursor: pointer;
     }
@@ -551,6 +566,8 @@
             <div class="vis-hint" id="visHint">Load an MP3 / audio file to start mixing</div>
           </div>
 
+          <input id="seekSlider" class="seek-bar" type="range" min="0" max="100" step="0.1" value="0" title="Click or drag to seek" />
+
           <div class="controls-row">
             <div class="row" style="gap:6px;">
               <button id="bwBtn" title="Rewind 5 seconds">BW</button>
@@ -560,15 +577,19 @@
               <button id="exportWavBtn">Export WAV</button>
             </div>
 
-            <div class="row">
+            <div class="row" style="gap:10px;">
               <div class="range-item">
                 <span>Speed</span>
+                <button type="button" class="mini-step" id="speedDownBtn" title="Decrease Speed">-</button>
                 <input id="speedSlider" type="range" min="0.6" max="1.4" step="0.02" value="1" />
+                <button type="button" class="mini-step" id="speedUpBtn" title="Increase Speed">+</button>
                 <span id="speedVal">1.00x</span>
               </div>
               <div class="range-item">
                 <span>Master</span>
+                <button type="button" class="mini-step" id="masterDownBtn" title="Decrease Master">-</button>
                 <input id="masterVolSlider" type="range" min="0" max="1.5" step="0.02" value="1" />
+                <button type="button" class="mini-step" id="masterUpBtn" title="Increase Master">+</button>
                 <span id="masterVolVal">100%</span>
               </div>
             </div>
@@ -577,23 +598,29 @@
           <div class="fx-bar">
             <div class="range-item">
               <span>Key</span>
-              <button type="button" id="keyDownBtn" style="padding:3px 8px; font-size:12px;">-</button>
-              <span id="keyShiftVal" style="min-width:44px; text-align:center; color:var(--text); font-weight:600;">0 st</span>
-              <button type="button" id="keyUpBtn" style="padding:3px 8px; font-size:12px;">+</button>
+              <button type="button" class="mini-step" id="keyDownBtn">-</button>
+              <span id="keyShiftVal" style="min-width:42px; text-align:center; color:var(--text); font-weight:600;">0 st</span>
+              <button type="button" class="mini-step" id="keyUpBtn">+</button>
             </div>
             <div class="range-item">
               <span>Delay</span>
+              <button type="button" class="mini-step" id="delayMixDownBtn">-</button>
               <input id="delayMixSlider" type="range" min="0" max="1" step="0.02" value="0" />
+              <button type="button" class="mini-step" id="delayMixUpBtn">+</button>
               <span id="delayMixVal">0%</span>
             </div>
             <div class="range-item">
               <span>Feedback</span>
+              <button type="button" class="mini-step" id="delayFbDownBtn">-</button>
               <input id="delayFbSlider" type="range" min="0" max="0.85" step="0.02" value="0.35" />
+              <button type="button" class="mini-step" id="delayFbUpBtn">+</button>
               <span id="delayFbVal">35%</span>
             </div>
             <div class="range-item">
               <span>Reverb</span>
+              <button type="button" class="mini-step" id="reverbMixDownBtn">-</button>
               <input id="reverbMixSlider" type="range" min="0" max="1" step="0.02" value="0" />
+              <button type="button" class="mini-step" id="reverbMixUpBtn">+</button>
               <span id="reverbMixVal">0%</span>
             </div>
           </div>
@@ -796,6 +823,8 @@
     let delaySendBus = null;
     let reverbSendBus = null;
     let masterGain = null;
+    let keyWarmthFilter = null;
+    let keyDeHarshFilter = null;
     let delayNode = null;
     let delayFeedback = null;
     let delayWet = null;
@@ -803,6 +832,7 @@
     let reverbWet = null;
     let analyser = null;
     let isPlaying = false;
+    let isSeeking = false;
     let startTime = 0;
     let pauseOffset = 0;
     let vocalCutEnabled = false;
@@ -849,6 +879,16 @@
       return `${st} st`;
     }
 
+    function applyKeyNaturalnessCurve(ctx, warmthNode, deHarshNode) {
+      if (!ctx || !warmthNode || !deHarshNode) return;
+      const now = ctx.currentTime;
+      // When pitching up (+st), harmonics shift up and can sound thin/harsh; tame highs & add subtle warmth
+      const highCutDb = semitoneShift > 0 ? -Math.min(7.5, semitoneShift * 1.15) : Math.min(2.5, Math.abs(semitoneShift) * 0.35);
+      const lowWarmDb = semitoneShift > 0 ? Math.min(3.5, semitoneShift * 0.5) : 0;
+      warmthNode.gain.setTargetAtTime(lowWarmDb, now, 0.02);
+      deHarshNode.gain.setTargetAtTime(highCutDb, now, 0.02);
+    }
+
     function createImpulseBuffer(ctx, duration = 2.4, decay = 2.2) {
       const len = Math.max(1, Math.floor(ctx.sampleRate * duration));
       const buf = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -866,6 +906,16 @@
       const delayFbVal = parseFloat(document.getElementById("delayFbSlider").value) || 0;
       const reverbMixVal = parseFloat(document.getElementById("reverbMixSlider").value) || 0;
 
+      const warmth = ctx.createBiquadFilter();
+      warmth.type = "lowshelf";
+      warmth.frequency.value = 260;
+      warmth.gain.value = 0;
+
+      const deHarsh = ctx.createBiquadFilter();
+      deHarsh.type = "highshelf";
+      deHarsh.frequency.value = 3400;
+      deHarsh.gain.value = 0;
+
       const dNode = ctx.createDelay(2.0);
       dNode.delayTime.value = 0.32;
 
@@ -879,7 +929,7 @@
       dNode.connect(dFb);
       dFb.connect(dNode);
       dNode.connect(dWet);
-      dWet.connect(outputNode);
+      dWet.connect(warmth);
 
       const conv = ctx.createConvolver();
       conv.buffer = createImpulseBuffer(ctx, 2.4, 2.2);
@@ -889,11 +939,15 @@
 
       revSendBus.connect(conv);
       conv.connect(rWet);
-      rWet.connect(outputNode);
+      rWet.connect(warmth);
 
-      dBus.connect(outputNode);
+      dBus.connect(warmth);
+      warmth.connect(deHarsh);
+      deHarsh.connect(outputNode);
 
-      return { dNode, dFb, dWet, conv, rWet };
+      applyKeyNaturalnessCurve(ctx, warmth, deHarsh);
+
+      return { warmth, deHarsh, dNode, dFb, dWet, conv, rWet };
     }
 
     function buildTrackGraph(ctx, t, targetDryBus, targetDelayBus, targetReverbBus) {
@@ -960,6 +1014,8 @@
       masterGain.gain.value = parseFloat(document.getElementById("masterVolSlider").value);
 
       const fx = attachMasterFx(audioCtx, dryBus, delaySendBus, reverbSendBus, masterGain);
+      keyWarmthFilter = fx.warmth;
+      keyDeHarshFilter = fx.deHarsh;
       delayNode = fx.dNode;
       delayFeedback = fx.dFb;
       delayWet = fx.dWet;
@@ -1036,6 +1092,7 @@
       initAudio();
       if (audioCtx.state === "suspended") await audioCtx.resume();
       masterGain.gain.setValueAtTime(parseFloat(document.getElementById("masterVolSlider").value), audioCtx.currentTime);
+      applyKeyNaturalnessCurve(audioCtx, keyWarmthFilter, keyDeHarshFilter);
 
       const dur = getMaxDuration();
       if (dur <= 0) {
@@ -1086,20 +1143,29 @@
       stopSources();
       isPlaying = false;
       pauseOffset = 0;
+      document.getElementById("seekSlider").value = 0;
       document.getElementById("playBtn").textContent = "Play";
       document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
+    }
+
+    async function seekToSeconds(targetSec) {
+      const dur = getMaxDuration();
+      if (dur <= 0) return;
+      const clamped = Math.max(0, Math.min(Math.max(0, dur - 0.05), targetSec));
+      pauseOffset = clamped;
+      document.getElementById("timeDisplay").textContent = `${fmtTime(clamped)} / ${fmtTime(dur)}`;
+      if (!isSeeking) {
+        document.getElementById("seekSlider").value = String(clamped);
+      }
+      if (isPlaying) {
+        await playMix(clamped);
+      }
     }
 
     async function seekBySeconds(deltaSec) {
       const dur = getMaxDuration();
       if (dur <= 0) return;
-      const cur = getCurrentTrackTime();
-      const target = Math.max(0, Math.min(Math.max(0, dur - 0.05), cur + deltaSec));
-      pauseOffset = target;
-      document.getElementById("timeDisplay").textContent = `${fmtTime(target)} / ${fmtTime(dur)}`;
-      if (isPlaying) {
-        await playMix(target);
-      }
+      await seekToSeconds(getCurrentTrackTime() + deltaSec);
     }
 
     function fmtTime(sec) {
@@ -1216,9 +1282,50 @@
     function setSemitoneShift(nextShift) {
       semitoneShift = Math.max(-12, Math.min(12, nextShift));
       document.getElementById("keyShiftVal").textContent = formatKeyShift(semitoneShift);
+      if (audioCtx) {
+        applyKeyNaturalnessCurve(audioCtx, keyWarmthFilter, keyDeHarshFilter);
+      }
       if (isPlaying && audioCtx) {
         playMix(getCurrentTrackTime());
       }
+    }
+
+    function stepSlider(sliderId, delta, min, max, decimals, onChange) {
+      const el = document.getElementById(sliderId);
+      const cur = parseFloat(el.value) || 0;
+      const next = Math.max(min, Math.min(max, Number((cur + delta).toFixed(decimals))));
+      el.value = String(next);
+      onChange(next, el);
+    }
+
+    function updateSpeedValue(val, el) {
+      document.getElementById("speedVal").textContent = `${val.toFixed(2)}x`;
+      if (isPlaying && audioCtx) {
+        const prev = parseFloat(el.dataset.prev || "1") || 1;
+        const cur = Math.max(0, (audioCtx.currentTime - startTime) * prev);
+        playMix(cur);
+      }
+      el.dataset.prev = String(val);
+    }
+
+    function updateMasterValue(val) {
+      document.getElementById("masterVolVal").textContent = `${Math.round(val * 100)}%`;
+      if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
+    }
+
+    function updateDelayMixValue(val) {
+      document.getElementById("delayMixVal").textContent = `${Math.round(val * 100)}%`;
+      if (delayWet && audioCtx) delayWet.gain.setTargetAtTime(val * 1.5, audioCtx.currentTime, 0.015);
+    }
+
+    function updateDelayFbValue(val) {
+      document.getElementById("delayFbVal").textContent = `${Math.round(val * 100)}%`;
+      if (delayFeedback && audioCtx) delayFeedback.gain.setTargetAtTime(val, audioCtx.currentTime, 0.015);
+    }
+
+    function updateReverbMixValue(val) {
+      document.getElementById("reverbMixVal").textContent = `${Math.round(val * 100)}%`;
+      if (reverbWet && audioCtx) reverbWet.gain.setTargetAtTime(val * 1.5, audioCtx.currentTime, 0.015);
     }
 
     function resetMixSettings() {
@@ -1257,6 +1364,7 @@
       document.getElementById("reverbMixVal").textContent = "0%";
 
       if (audioCtx) {
+        applyKeyNaturalnessCurve(audioCtx, keyWarmthFilter, keyDeHarshFilter);
         if (delayWet) delayWet.gain.setTargetAtTime(0, audioCtx.currentTime, 0.015);
         if (delayFeedback) delayFeedback.gain.setTargetAtTime(0.35, audioCtx.currentTime, 0.015);
         if (reverbWet) reverbWet.gain.setTargetAtTime(0, audioCtx.currentTime, 0.015);
@@ -1273,10 +1381,14 @@
       aiStemsApplied = false;
       sourceBuffer = await audioCtx.decodeAudioData(arrayBuffer);
       vocalCutBuffer = makeCenterVocalCutBuffer(sourceBuffer);
+      const dur = getMaxDuration();
+      const seekSlider = document.getElementById("seekSlider");
+      seekSlider.max = String(dur > 0 ? dur : 100);
+      seekSlider.value = "0";
       document.getElementById("trackTitleLabel").textContent = titleText || "Audio Loaded";
       applyVocalCutMode();
       document.getElementById("visHint").style.display = "none";
-      document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(getMaxDuration())}`;
+      document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(dur)}`;
       await playMix(0);
     }
 
@@ -1412,20 +1524,74 @@
           </div>
           <div class="slider-line">
             <span>Vol</span>
-            <input class="vol-slider" type="range" min="0" max="1.5" step="0.02" value="${t.volume}" />
+            <div class="row" style="gap:4px;">
+              <button type="button" class="mini-step vol-down-btn">-</button>
+              <input class="vol-slider" type="range" min="0" max="1.5" step="0.02" value="${t.volume}" />
+              <button type="button" class="mini-step vol-up-btn">+</button>
+            </div>
             <span class="vol-lbl">${Math.round(t.volume * 100)}%</span>
           </div>
           <div class="slider-line">
             <span>Pan</span>
-            <input class="pan-slider" type="range" min="-1" max="1" step="0.05" value="${t.pan}" />
+            <div class="row" style="gap:4px;">
+              <button type="button" class="mini-step pan-down-btn">-</button>
+              <input class="pan-slider" type="range" min="-1" max="1" step="0.05" value="${t.pan}" />
+              <button type="button" class="mini-step pan-up-btn">+</button>
+            </div>
             <span class="pan-lbl">${t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.abs(Math.round(t.pan * 100))}` : `R${Math.round(t.pan * 100)}`}</span>
           </div>
           <div class="eq-row">
-            <div class="eq-col"><span>Low</span><input class="low-slider" type="range" min="-12" max="12" step="1" value="${t.low}" /></div>
-            <div class="eq-col"><span>Mid</span><input class="mid-slider" type="range" min="-12" max="12" step="1" value="${t.mid}" /></div>
-            <div class="eq-col"><span>High</span><input class="high-slider" type="range" min="-12" max="12" step="1" value="${t.high}" /></div>
+            <div class="eq-col">
+              <span>Low</span>
+              <input class="low-slider" type="range" min="-12" max="12" step="1" value="${t.low}" />
+              <div class="row" style="gap:4px;">
+                <button type="button" class="mini-step low-down-btn">-</button>
+                <button type="button" class="mini-step low-up-btn">+</button>
+              </div>
+            </div>
+            <div class="eq-col">
+              <span>Mid</span>
+              <input class="mid-slider" type="range" min="-12" max="12" step="1" value="${t.mid}" />
+              <div class="row" style="gap:4px;">
+                <button type="button" class="mini-step mid-down-btn">-</button>
+                <button type="button" class="mini-step mid-up-btn">+</button>
+              </div>
+            </div>
+            <div class="eq-col">
+              <span>High</span>
+              <input class="high-slider" type="range" min="-12" max="12" step="1" value="${t.high}" />
+              <div class="row" style="gap:4px;">
+                <button type="button" class="mini-step high-down-btn">-</button>
+                <button type="button" class="mini-step high-up-btn">+</button>
+              </div>
+            </div>
           </div>
         `;
+
+        const setTrackVol = (nextVol) => {
+          t.volume = Math.max(0, Math.min(1.5, Number(nextVol.toFixed(2))));
+          el.querySelector(".vol-slider").value = String(t.volume);
+          if (t.volume > 0 && t.muted) {
+            t.muted = false;
+            el.querySelector(".mute-btn").classList.remove("active");
+            el.querySelector(".track-state").textContent = t.buffer ? "Active" : "Empty";
+          }
+          if (t.id >= 1 && t.id <= 4 && !vocalCutEnabled) {
+            t._preCutVol = t.volume;
+            t._preCutMuted = t.muted;
+          }
+          el.querySelector(".vol-lbl").textContent = `${Math.round(t.volume * 100)}%`;
+          applyTrackParams(t);
+        };
+
+        const setTrackPan = (nextPan) => {
+          t.pan = Math.max(-1, Math.min(1, Number(nextPan.toFixed(2))));
+          el.querySelector(".pan-slider").value = String(t.pan);
+          el.querySelector(".pan-lbl").textContent =
+            t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.abs(Math.round(t.pan * 100))}` : `R${Math.round(t.pan * 100)}`;
+          applyTrackParams(t);
+        };
+
         el.querySelector(".mute-btn").onclick = () => {
           t.muted = !t.muted;
           if (t.id >= 1 && t.id <= 4 && !vocalCutEnabled) {
@@ -1449,44 +1615,66 @@
           applyTrackParams(t);
           renderTracksUI();
         };
-        el.querySelector(".vol-slider").oninput = (e) => {
-          t.volume = parseFloat(e.target.value);
-          if (t.volume > 0 && t.muted) {
-            t.muted = false;
-            el.querySelector(".mute-btn").classList.remove("active");
-            el.querySelector(".track-state").textContent = t.buffer ? "Active" : "Empty";
-          }
-          if (t.id >= 1 && t.id <= 4 && !vocalCutEnabled) {
-            t._preCutVol = t.volume;
-            t._preCutMuted = t.muted;
-          }
-          el.querySelector(".vol-lbl").textContent = `${Math.round(t.volume * 100)}%`;
-          applyTrackParams(t);
-        };
-        el.querySelector(".pan-slider").oninput = (e) => {
-          t.pan = parseFloat(e.target.value);
-          el.querySelector(".pan-lbl").textContent =
-            t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.abs(Math.round(t.pan * 100))}` : `R${Math.round(t.pan * 100)}`;
-          applyTrackParams(t);
-        };
+        el.querySelector(".vol-slider").oninput = (e) => setTrackVol(parseFloat(e.target.value) || 0);
+        el.querySelector(".vol-down-btn").onclick = () => setTrackVol(t.volume - 0.05);
+        el.querySelector(".vol-up-btn").onclick = () => setTrackVol(t.volume + 0.05);
+
+        el.querySelector(".pan-slider").oninput = (e) => setTrackPan(parseFloat(e.target.value) || 0);
+        el.querySelector(".pan-down-btn").onclick = () => setTrackPan(t.pan - 0.1);
+        el.querySelector(".pan-up-btn").onclick = () => setTrackPan(t.pan + 0.1);
+
         el.querySelector(".low-slider").oninput = (e) => {
-          t.low = parseFloat(e.target.value);
+          t.low = parseFloat(e.target.value) || 0;
           applyTrackParams(t);
         };
+        el.querySelector(".low-down-btn").onclick = () => {
+          t.low = Math.max(-12, t.low - 1);
+          el.querySelector(".low-slider").value = String(t.low);
+          applyTrackParams(t);
+        };
+        el.querySelector(".low-up-btn").onclick = () => {
+          t.low = Math.min(12, t.low + 1);
+          el.querySelector(".low-slider").value = String(t.low);
+          applyTrackParams(t);
+        };
+
         el.querySelector(".mid-slider").oninput = (e) => {
-          t.mid = parseFloat(e.target.value);
+          t.mid = parseFloat(e.target.value) || 0;
           applyTrackParams(t);
         };
+        el.querySelector(".mid-down-btn").onclick = () => {
+          t.mid = Math.max(-12, t.mid - 1);
+          el.querySelector(".mid-slider").value = String(t.mid);
+          applyTrackParams(t);
+        };
+        el.querySelector(".mid-up-btn").onclick = () => {
+          t.mid = Math.min(12, t.mid + 1);
+          el.querySelector(".mid-slider").value = String(t.mid);
+          applyTrackParams(t);
+        };
+
         el.querySelector(".high-slider").oninput = (e) => {
-          t.high = parseFloat(e.target.value);
+          t.high = parseFloat(e.target.value) || 0;
           applyTrackParams(t);
         };
+        el.querySelector(".high-down-btn").onclick = () => {
+          t.high = Math.max(-12, t.high - 1);
+          el.querySelector(".high-slider").value = String(t.high);
+          applyTrackParams(t);
+        };
+        el.querySelector(".high-up-btn").onclick = () => {
+          t.high = Math.min(12, t.high + 1);
+          el.querySelector(".high-slider").value = String(t.high);
+          applyTrackParams(t);
+        };
+
         container.appendChild(el);
       });
     }
 
     const canvas = document.getElementById("visualizer");
     const ctx2d = canvas.getContext("2d");
+    const seekSlider = document.getElementById("seekSlider");
 
     function drawLoop() {
       requestAnimationFrame(drawLoop);
@@ -1496,9 +1684,13 @@
       if (isPlaying && audioCtx && dur > 0) {
         const cur = getCurrentTrackTime();
         if (cur >= dur) stopMix();
-        else document.getElementById("timeDisplay").textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
+        else {
+          document.getElementById("timeDisplay").textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
+          if (!isSeeking) seekSlider.value = String(cur);
+        }
       } else {
         document.getElementById("timeDisplay").textContent = `${fmtTime(pauseOffset)} / ${fmtTime(dur)}`;
+        if (!isSeeking) seekSlider.value = String(pauseOffset);
       }
 
       if (analyser && isPlaying) {
@@ -1523,6 +1715,27 @@
         }
       }
     }
+
+    seekSlider.addEventListener("pointerdown", () => {
+      isSeeking = true;
+    });
+    seekSlider.addEventListener("input", (e) => {
+      const dur = getMaxDuration();
+      if (dur <= 0) return;
+      const val = parseFloat(e.target.value) || 0;
+      document.getElementById("timeDisplay").textContent = `${fmtTime(val)} / ${fmtTime(dur)}`;
+    });
+    seekSlider.addEventListener("change", async (e) => {
+      const dur = getMaxDuration();
+      const val = parseFloat(e.target.value) || 0;
+      isSeeking = false;
+      if (dur > 0) {
+        await seekToSeconds(val);
+      }
+    });
+    window.addEventListener("pointerup", () => {
+      isSeeking = false;
+    });
 
     const upgradeModal = document.getElementById("upgradeModal");
 
@@ -1556,36 +1769,26 @@
       vocalCutEnabled = !vocalCutEnabled;
       applyVocalCutMode();
     };
-    document.getElementById("speedSlider").oninput = (e) => {
-      const val = parseFloat(e.target.value) || 1;
-      document.getElementById("speedVal").textContent = `${val.toFixed(2)}x`;
-      if (isPlaying && audioCtx) {
-        const prev = parseFloat(e.target.dataset.prev || "1") || 1;
-        const cur = Math.max(0, (audioCtx.currentTime - startTime) * prev);
-        playMix(cur);
-      }
-      e.target.dataset.prev = val;
-    };
-    document.getElementById("masterVolSlider").oninput = (e) => {
-      const val = parseFloat(e.target.value);
-      document.getElementById("masterVolVal").textContent = `${Math.round(val * 100)}%`;
-      if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
-    };
-    document.getElementById("delayMixSlider").oninput = (e) => {
-      const val = parseFloat(e.target.value);
-      document.getElementById("delayMixVal").textContent = `${Math.round(val * 100)}%`;
-      if (delayWet && audioCtx) delayWet.gain.setTargetAtTime(val * 1.5, audioCtx.currentTime, 0.015);
-    };
-    document.getElementById("delayFbSlider").oninput = (e) => {
-      const val = parseFloat(e.target.value);
-      document.getElementById("delayFbVal").textContent = `${Math.round(val * 100)}%`;
-      if (delayFeedback && audioCtx) delayFeedback.gain.setTargetAtTime(val, audioCtx.currentTime, 0.015);
-    };
-    document.getElementById("reverbMixSlider").oninput = (e) => {
-      const val = parseFloat(e.target.value);
-      document.getElementById("reverbMixVal").textContent = `${Math.round(val * 100)}%`;
-      if (reverbWet && audioCtx) reverbWet.gain.setTargetAtTime(val * 1.5, audioCtx.currentTime, 0.015);
-    };
+
+    document.getElementById("speedSlider").oninput = (e) => updateSpeedValue(parseFloat(e.target.value) || 1, e.target);
+    document.getElementById("speedDownBtn").onclick = () => stepSlider("speedSlider", -0.05, 0.6, 1.4, 2, updateSpeedValue);
+    document.getElementById("speedUpBtn").onclick = () => stepSlider("speedSlider", 0.05, 0.6, 1.4, 2, updateSpeedValue);
+
+    document.getElementById("masterVolSlider").oninput = (e) => updateMasterValue(parseFloat(e.target.value) || 0);
+    document.getElementById("masterDownBtn").onclick = () => stepSlider("masterVolSlider", -0.05, 0, 1.5, 2, updateMasterValue);
+    document.getElementById("masterUpBtn").onclick = () => stepSlider("masterVolSlider", 0.05, 0, 1.5, 2, updateMasterValue);
+
+    document.getElementById("delayMixSlider").oninput = (e) => updateDelayMixValue(parseFloat(e.target.value) || 0);
+    document.getElementById("delayMixDownBtn").onclick = () => stepSlider("delayMixSlider", -0.05, 0, 1, 2, updateDelayMixValue);
+    document.getElementById("delayMixUpBtn").onclick = () => stepSlider("delayMixSlider", 0.05, 0, 1, 2, updateDelayMixValue);
+
+    document.getElementById("delayFbSlider").oninput = (e) => updateDelayFbValue(parseFloat(e.target.value) || 0);
+    document.getElementById("delayFbDownBtn").onclick = () => stepSlider("delayFbSlider", -0.05, 0, 0.85, 2, updateDelayFbValue);
+    document.getElementById("delayFbUpBtn").onclick = () => stepSlider("delayFbSlider", 0.05, 0, 0.85, 2, updateDelayFbValue);
+
+    document.getElementById("reverbMixSlider").oninput = (e) => updateReverbMixValue(parseFloat(e.target.value) || 0);
+    document.getElementById("reverbMixDownBtn").onclick = () => stepSlider("reverbMixSlider", -0.05, 0, 1, 2, updateReverbMixValue);
+    document.getElementById("reverbMixUpBtn").onclick = () => stepSlider("reverbMixSlider", 0.05, 0, 1, 2, updateReverbMixValue);
 
     syncScreenState();
     renderTracksUI();
