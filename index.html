@@ -549,7 +549,7 @@
       <div class="top-grid">
         <section class="card" id="loaderCard">
           <div class="card-head">
-            <h2>Audio Loader &amp; Vocal Cut</h2>
+            <h2>Audio Loader</h2>
             <span class="muted" id="statusText">Load an MP3 / audio file to mix</span>
           </div>
 
@@ -565,7 +565,6 @@
 
             <div class="row">
               <button class="primary" id="loadAudioFileBtn">Load Audio File</button>
-              <button id="vocalCutBtn">Vocal Cut: OFF</button>
               <button id="resetMixBtn">Reset Mix</button>
               <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
               <span class="muted" id="trackTitleLabel">No track loaded</span>
@@ -1108,10 +1107,8 @@
     let startTime = 0;
     let pauseOffset = 0;
     let activeSpeedRate = 1;
-    let vocalCutEnabled = false;
     let semitoneShift = 0;
     let sourceBuffer = null;
-    let vocalCutBuffer = null;
 
     const tracks = STEM_CONFIG.map((cfg, idx) => ({
       id: idx,
@@ -1138,16 +1135,9 @@
       muted: cfg.muted,
       solo: false,
       delayMuted: cfg.delayMuted,
-      reverbMuted: cfg.reverbMuted,
-      _preCutMuted: cfg.muted,
-      _preCutVol: cfg.vol
+      reverbMuted: cfg.reverbMuted
     }));
 
-    function getPitchRatio() {
-      return Math.pow(2, semitoneShift / 12);
-    }
-
-    // Speed is strictly tempo/playbackRate, independent of Key pitch shift
     function getTargetSpeedRate() {
       return Math.max(0.5, Math.min(2.0, parseFloat(document.getElementById("speedSlider").value) || 1));
     }
@@ -1157,7 +1147,6 @@
       return `${st} st`;
     }
 
-    // Granular pitch shifter node that shifts pitch without changing playback speed
     function createIndependentPitchShifter(ctx, pitchSemitones) {
       const ratio = Math.pow(2, pitchSemitones / 12);
       const input = ctx.createGain();
@@ -1168,7 +1157,6 @@
         return {
           input,
           output,
-          setSemitones() {},
           dispose() {
             try { input.disconnect(); } catch (_) {}
             try { output.disconnect(); } catch (_) {}
@@ -1176,7 +1164,7 @@
         };
       }
 
-      const grainDuration = 0.085; // 85ms grain for smooth musical pitch shift
+      const grainDuration = 0.085;
       const grainSamples = Math.max(128, Math.floor(ctx.sampleRate * grainDuration));
       const bufferSeconds = 0.36;
       const ringLen = Math.max(grainSamples * 4, Math.ceil(ctx.sampleRate * bufferSeconds));
@@ -1186,7 +1174,6 @@
       const ringR = new Float32Array(ringLen);
       let writeIdx = 0;
 
-      // Two overlapping grains (180 deg out of phase) with Hann window
       let phaseA = 0;
       let phaseB = 0.5;
       const inc = (1 - ratio) / grainSamples;
@@ -1202,7 +1189,6 @@
           ringL[writeIdx] = inL[i];
           ringR[writeIdx] = inR[i];
 
-          // Grain A
           let envA = 0.5 * (1 - Math.cos(2 * Math.PI * phaseA));
           let readPosA = writeIdx - grainSamples * 0.5 - phaseA * grainSamples * ratio;
           while (readPosA < 0) readPosA += ringLen;
@@ -1212,7 +1198,6 @@
           let sampAL = ringL[idxA0] * (1 - fracA) + ringL[idxA1] * fracA;
           let sampAR = ringR[idxA0] * (1 - fracA) + ringR[idxA1] * fracA;
 
-          // Grain B
           let envB = 0.5 * (1 - Math.cos(2 * Math.PI * phaseB));
           let readPosB = writeIdx - grainSamples * 0.5 - phaseB * grainSamples * ratio;
           while (readPosB < 0) readPosB += ringLen;
@@ -1504,7 +1489,7 @@
       isPlaying = true;
       document.getElementById("visHint").style.display = "none";
       document.getElementById("playBtn").textContent = "Pause";
-      document.getElementById("statusText").textContent = vocalCutEnabled ? "Auto Playing Vocal Cut" : "Auto Playing";
+      document.getElementById("statusText").textContent = "Auto Playing";
     }
 
     function pauseMix() {
@@ -1553,61 +1538,12 @@
       return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
-    function makeVocalCutBuffer(buf) {
-      if (!buf || !audioCtx) return buf;
-      const channels = buf.numberOfChannels;
-      const out = audioCtx.createBuffer(channels, buf.length, buf.sampleRate);
-      for (let ch = 0; ch < channels; ch++) {
-        const src = buf.getChannelData(ch);
-        const dst = out.getChannelData(ch);
-        let lpVocal = 0;
-        let hpLow = 0;
-        const aVocal = 1 - Math.exp(-2 * Math.PI * 3400 / buf.sampleRate);
-        const aLow = 1 - Math.exp(-2 * Math.PI * 300 / buf.sampleRate);
-        for (let i = 0; i < buf.length; i++) {
-          const x = src[i];
-          lpVocal += aVocal * (x - lpVocal);
-          hpLow += aLow * (lpVocal - hpLow);
-          const vocalBand = lpVocal - hpLow;
-          dst[i] = x - 0.65 * vocalBand;
-        }
-      }
-      return out;
-    }
-
-    function applyVocalCutMode() {
-      const btn = document.getElementById("vocalCutBtn");
-      btn.textContent = `Vocal Cut: ${vocalCutEnabled ? "ON" : "OFF"}`;
-      btn.classList.toggle("active", vocalCutEnabled);
-
-      tracks[0].buffer = sourceBuffer;
-      tracks[0].muted = vocalCutEnabled;
-      tracks[0].volume = vocalCutEnabled ? 0 : Math.max(tracks[0].volume, 1.0);
-
-      for (let i = 1; i <= 4; i++) {
-        tracks[i].buffer = sourceBuffer;
-        if (vocalCutEnabled) {
-          if (!tracks[i].muted && tracks[i].volume > 0) {
-            tracks[i]._preCutMuted = tracks[i].muted;
-            tracks[i]._preCutVol = tracks[i].volume;
-          }
-          tracks[i].muted = true;
-          tracks[i].volume = 0;
-        } else {
-          tracks[i].muted = Boolean(tracks[i]._preCutMuted);
-          tracks[i].volume = tracks[i]._preCutVol > 0 ? tracks[i]._preCutVol : STEM_CONFIG[i].vol;
-        }
-      }
-
-      tracks[5].buffer = vocalCutBuffer;
-      tracks[5].muted = !vocalCutEnabled;
-      tracks[5].volume = vocalCutEnabled ? 1.0 : 0.0;
-
+    function assignSourceBufferToTracks() {
+      tracks.forEach((t) => {
+        t.buffer = sourceBuffer;
+      });
       refreshAllTracks();
       renderTracksUI();
-      if (getMaxDuration() > 0) {
-        playMix(getCurrentTrackTime());
-      }
     }
 
     function setSemitoneShift(nextShift) {
@@ -1657,13 +1593,12 @@
     }
 
     function resetMixSettings() {
-      vocalCutEnabled = false;
       semitoneShift = 0;
       document.getElementById("keyShiftVal").textContent = formatKeyShift(0);
 
       tracks.forEach((t, idx) => {
         const cfg = STEM_CONFIG[idx];
-        t.buffer = idx === 5 ? vocalCutBuffer : sourceBuffer;
+        t.buffer = sourceBuffer;
         t.volume = cfg.vol;
         t.pan = cfg.pan;
         t.low = 0;
@@ -1673,8 +1608,6 @@
         t.solo = false;
         t.delayMuted = cfg.delayMuted;
         t.reverbMuted = cfg.reverbMuted;
-        t._preCutMuted = cfg.muted;
-        t._preCutVol = cfg.vol;
       });
 
       document.getElementById("speedSlider").value = "1";
@@ -1696,7 +1629,11 @@
         if (reverbWet) reverbWet.gain.setTargetAtTime(0, audioCtx.currentTime, 0.015);
       }
 
-      applyVocalCutMode();
+      refreshAllTracks();
+      renderTracksUI();
+      if (getMaxDuration() > 0) {
+        playMix(getCurrentTrackTime());
+      }
       document.getElementById("statusText").textContent = "Mix settings reset";
     }
 
@@ -1705,13 +1642,12 @@
       if (audioCtx.state === "suspended") await audioCtx.resume();
       stopMix();
       sourceBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-      vocalCutBuffer = makeVocalCutBuffer(sourceBuffer);
       const dur = getMaxDuration();
       const seekSlider = document.getElementById("seekSlider");
       seekSlider.max = String(dur > 0 ? dur : 100);
       seekSlider.value = "0";
       document.getElementById("trackTitleLabel").textContent = titleText || "Audio Loaded";
-      applyVocalCutMode();
+      assignSourceBufferToTracks();
       document.getElementById("visHint").style.display = "none";
       document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(dur)}`;
       await playMix(0);
@@ -1950,10 +1886,6 @@
             el.querySelector(".mute-btn").classList.remove("active");
             el.querySelector(".track-state").textContent = t.buffer ? "Active" : "Empty";
           }
-          if (t.id >= 1 && t.id <= 4 && !vocalCutEnabled) {
-            t._preCutVol = t.volume;
-            t._preCutMuted = t.muted;
-          }
           el.querySelector(".vol-lbl").textContent = `${Math.round(t.volume * 100)}%`;
           applyTrackParams(t);
         };
@@ -1968,9 +1900,6 @@
 
         el.querySelector(".mute-btn").onclick = () => {
           t.muted = !t.muted;
-          if (t.id >= 1 && t.id <= 4 && !vocalCutEnabled) {
-            t._preCutMuted = t.muted;
-          }
           refreshAllTracks();
           renderTracksUI();
         };
@@ -2087,7 +2016,7 @@
       } else {
         const bars = 64;
         const barW = canvas.width / bars;
-        const hasAudio = Boolean(sourceBuffer || vocalCutBuffer);
+        const hasAudio = Boolean(sourceBuffer);
         for (let i = 0; i < bars; i++) {
           const h = hasAudio ? 16 + Math.abs(Math.sin(i * 0.35)) * 28 : 10 + Math.abs(Math.sin(i * 0.25)) * 12;
           ctx2d.fillStyle = hasAudio ? "rgba(99, 102, 241, 0.45)" : "#1e2636";
@@ -2144,10 +2073,6 @@
     document.getElementById("playBtn").onclick = () => (isPlaying ? pauseMix() : playMix());
     document.getElementById("stopBtn").onclick = stopMix;
     document.getElementById("exportWavBtn").onclick = exportMixToWav;
-    document.getElementById("vocalCutBtn").onclick = () => {
-      vocalCutEnabled = !vocalCutEnabled;
-      applyVocalCutMode();
-    };
 
     document.getElementById("speedSlider").oninput = (e) => updateSpeedValue(parseFloat(e.target.value) || 1);
     document.getElementById("speedDownBtn").onclick = () => stepSlider("speedSlider", -0.01, 0.6, 1.4, 2, updateSpeedValue);
