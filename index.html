@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NovaStem — Rising Star Music Studio</title>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
   <style>
     :root {
       --bg: #0c1017;
@@ -495,15 +496,18 @@
       <div class="top-grid">
         <section class="card" id="loaderCard">
           <div class="card-head">
-            <h2>Vocal Remover &amp; Audio Loader</h2>
+            <h2>AI Stem Separator &amp; Loader</h2>
             <span class="muted" id="statusText">Load an MP3 / audio file to mix</span>
           </div>
 
           <div class="stack">
             <div class="drop-hint">Drag &amp; drop MP3 / WAV / OGG file here, or click Load Audio File</div>
 
+            <input id="modelUrlInput" type="text" placeholder="Optional: ONNX Stem Model URL (.onnx) or leave empty for fallback" />
+
             <div class="row">
               <button class="primary" id="loadAudioFileBtn">Load Audio File</button>
+              <button id="runAiSplitBtn">AI Stem Split</button>
               <button id="vocalCutBtn">Vocal Cut: OFF</button>
               <button id="resetMixBtn">Reset Mix</button>
               <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
@@ -727,7 +731,15 @@
       saveState();
     };
 
-    const STEM_NAMES = ["Vocals", "Drums", "Bass", "Lead Guitar", "Keyboard 🎹", "Instrumental"];
+    const STEM_CONFIG = [
+      { name: "Vocals", vol: 1.0, pan: 0, muted: false, bandType: "bandpass", freq: 1400, q: 0.7 },
+      { name: "Drums", vol: 0.35, pan: 0, muted: false, bandType: "highpass", freq: 2500, q: 0.7 },
+      { name: "Bass", vol: 0.45, pan: 0, muted: false, bandType: "lowpass", freq: 220, q: 0.8 },
+      { name: "Lead Guitar", vol: 0.25, pan: 0.25, muted: false, bandType: "peaking", freq: 2200, q: 1.2 },
+      { name: "Keyboard 🎹", vol: 0.25, pan: -0.25, muted: false, bandType: "peaking", freq: 850, q: 1.0 },
+      { name: "Instrumental", vol: 0.0, pan: 0, muted: true, bandType: "allpass", freq: 1000, q: 1.0 }
+    ];
+
     let audioCtx = null;
     let masterGain = null;
     let analyser = null;
@@ -735,27 +747,72 @@
     let startTime = 0;
     let pauseOffset = 0;
     let vocalCutEnabled = false;
+    let aiStemsApplied = false;
     let sourceBuffer = null;
     let vocalCutBuffer = null;
 
-    const tracks = STEM_NAMES.map((name, idx) => ({
+    const tracks = STEM_CONFIG.map((cfg, idx) => ({
       id: idx,
-      name,
+      name: cfg.name,
+      bandType: cfg.bandType,
+      bandFreq: cfg.freq,
+      bandQ: cfg.q,
       buffer: null,
       source: null,
+      bandFilter: null,
       gainNode: null,
       panNode: null,
       lowEq: null,
       midEq: null,
       highEq: null,
-      volume: idx === 0 ? 1.0 : 0.0,
-      pan: idx === 3 ? 0.25 : idx === 4 ? -0.25 : 0,
+      volume: cfg.vol,
+      pan: cfg.pan,
       low: 0,
       mid: 0,
       high: 0,
-      muted: idx !== 0,
+      muted: cfg.muted,
       solo: false
     }));
+
+    function buildTrackGraph(ctx, t, targetMaster) {
+      const bandFilter = ctx.createBiquadFilter();
+      bandFilter.type = aiStemsApplied ? "allpass" : t.bandType;
+      bandFilter.frequency.value = t.bandFreq;
+      bandFilter.Q.value = t.bandQ;
+
+      const lowEq = ctx.createBiquadFilter();
+      lowEq.type = "lowshelf";
+      lowEq.frequency.value = 180;
+      lowEq.gain.value = t.low;
+
+      const midEq = ctx.createBiquadFilter();
+      midEq.type = "peaking";
+      midEq.frequency.value = 1200;
+      midEq.Q.value = 1.0;
+      midEq.gain.value = t.mid;
+
+      const highEq = ctx.createBiquadFilter();
+      highEq.type = "highshelf";
+      highEq.frequency.value = 4200;
+      highEq.gain.value = t.high;
+
+      const panNode = ctx.createStereoPanner();
+      panNode.pan.value = t.pan;
+
+      const gainNode = ctx.createGain();
+      const anySolo = tracks.some((tr) => tr.solo);
+      const audible = !t.muted && (!anySolo || t.solo);
+      gainNode.gain.value = audible ? Math.max(0, Math.min(1.5, t.volume)) : 0;
+
+      bandFilter.connect(lowEq);
+      lowEq.connect(midEq);
+      midEq.connect(highEq);
+      highEq.connect(panNode);
+      panNode.connect(gainNode);
+      gainNode.connect(targetMaster);
+
+      return { bandFilter, lowEq, midEq, highEq, panNode, gainNode };
+    }
 
     function initAudio() {
       if (audioCtx) return;
@@ -771,28 +828,13 @@
       analyser.connect(audioCtx.destination);
 
       tracks.forEach((t) => {
-        t.gainNode = audioCtx.createGain();
-        t.panNode = audioCtx.createStereoPanner();
-
-        t.lowEq = audioCtx.createBiquadFilter();
-        t.lowEq.type = "lowshelf";
-        t.lowEq.frequency.value = 180;
-
-        t.midEq = audioCtx.createBiquadFilter();
-        t.midEq.type = "peaking";
-        t.midEq.frequency.value = 1200;
-        t.midEq.Q.value = 1.0;
-
-        t.highEq = audioCtx.createBiquadFilter();
-        t.highEq.type = "highshelf";
-        t.highEq.frequency.value = 4200;
-
-        t.lowEq.connect(t.midEq);
-        t.midEq.connect(t.highEq);
-        t.highEq.connect(t.panNode);
-        t.panNode.connect(t.gainNode);
-        t.gainNode.connect(masterGain);
-
+        const nodes = buildTrackGraph(audioCtx, t, masterGain);
+        t.bandFilter = nodes.bandFilter;
+        t.lowEq = nodes.lowEq;
+        t.midEq = nodes.midEq;
+        t.highEq = nodes.highEq;
+        t.panNode = nodes.panNode;
+        t.gainNode = nodes.gainNode;
         applyTrackParams(t);
       });
     }
@@ -856,7 +898,7 @@
         const src = audioCtx.createBufferSource();
         src.buffer = t.buffer;
         src.playbackRate.setValueAtTime(speed, audioCtx.currentTime);
-        src.connect(t.lowEq);
+        src.connect(t.bandFilter);
         src.start(0, offset);
         t.source = src;
       });
@@ -866,7 +908,11 @@
       isPlaying = true;
       document.getElementById("visHint").style.display = "none";
       document.getElementById("playBtn").textContent = "Pause";
-      document.getElementById("statusText").textContent = vocalCutEnabled ? "Auto Playing Vocal Cut" : "Auto Playing";
+      document.getElementById("statusText").textContent = aiStemsApplied
+        ? "Playing AI Stems"
+        : vocalCutEnabled
+        ? "Auto Playing Vocal Cut"
+        : "Auto Playing";
     }
 
     function pauseMix() {
@@ -908,18 +954,76 @@
       return out;
     }
 
+    async function runAiStemSeparation() {
+      if (!sourceBuffer) {
+        document.getElementById("statusText").textContent = "Load an audio file first";
+        return;
+      }
+      const modelUrl = document.getElementById("modelUrlInput").value.trim();
+      if (!modelUrl || typeof ort === "undefined") {
+        document.getElementById("statusText").textContent = "No valid .onnx model URL provided (using fallback mix)";
+        return;
+      }
+
+      try {
+        document.getElementById("statusText").textContent = "Loading ONNX AI Stem Model...";
+        const session = await ort.InferenceSession.create(modelUrl);
+        const inputName = session.inputNames[0];
+        const outputName = session.outputNames[0];
+
+        const channels = Math.min(2, sourceBuffer.numberOfChannels);
+        const len = sourceBuffer.length;
+        const tensorData = new Float32Array(channels * len);
+        for (let ch = 0; ch < channels; ch++) {
+          tensorData.set(sourceBuffer.getChannelData(ch), ch * len);
+        }
+
+        const inputTensor = new ort.Tensor("float32", tensorData, [1, channels, len]);
+        document.getElementById("statusText").textContent = "Running AI Stem Separation...";
+        const results = await session.run({ [inputName]: inputTensor });
+        const outTensor = results[outputName];
+        const stemCount = outTensor.dims[1] || 4;
+
+        for (let s = 0; s < Math.min(stemCount, 5); s++) {
+          const stemBuf = audioCtx.createBuffer(channels, len, sourceBuffer.sampleRate);
+          for (let ch = 0; ch < channels; ch++) {
+            const dst = stemBuf.getChannelData(ch);
+            const offset = s * channels * len + ch * len;
+            dst.set(outTensor.data.subarray(offset, offset + len));
+          }
+          tracks[s].buffer = stemBuf;
+          tracks[s].muted = false;
+          tracks[s].volume = 1.0;
+        }
+
+        aiStemsApplied = true;
+        refreshAllTracks();
+        renderTracksUI();
+        document.getElementById("statusText").textContent = "AI Stems Ready";
+        await playMix(getCurrentTrackTime());
+      } catch (err) {
+        document.getElementById("statusText").textContent = "AI model load/run failed — check .onnx URL/CORS";
+      }
+    }
+
     function applyVocalCutMode() {
       const btn = document.getElementById("vocalCutBtn");
       btn.textContent = `Vocal Cut: ${vocalCutEnabled ? "ON" : "OFF"}`;
       btn.classList.toggle("active", vocalCutEnabled);
 
-      tracks[0].buffer = vocalCutEnabled ? null : sourceBuffer;
-      tracks[0].muted = vocalCutEnabled;
-      tracks[0].volume = vocalCutEnabled ? 0 : Math.max(tracks[0].volume, 1.0);
+      if (!aiStemsApplied) {
+        tracks[0].buffer = sourceBuffer;
+        tracks[0].muted = vocalCutEnabled;
+        tracks[0].volume = vocalCutEnabled ? 0 : Math.max(tracks[0].volume, 1.0);
 
-      tracks[5].buffer = vocalCutEnabled ? vocalCutBuffer : null;
-      tracks[5].muted = !vocalCutEnabled;
-      tracks[5].volume = vocalCutEnabled ? 1.0 : 0.0;
+        for (let i = 1; i <= 4; i++) {
+          tracks[i].buffer = sourceBuffer;
+        }
+
+        tracks[5].buffer = vocalCutBuffer;
+        tracks[5].muted = !vocalCutEnabled;
+        tracks[5].volume = vocalCutEnabled ? 1.0 : 0.0;
+      }
 
       refreshAllTracks();
       renderTracksUI();
@@ -930,13 +1034,16 @@
 
     function resetMixSettings() {
       vocalCutEnabled = false;
+      aiStemsApplied = false;
       tracks.forEach((t, idx) => {
-        t.volume = idx === 0 ? 1.0 : 0.0;
-        t.pan = idx === 3 ? 0.25 : idx === 4 ? -0.25 : 0;
+        const cfg = STEM_CONFIG[idx];
+        t.buffer = idx === 5 ? vocalCutBuffer : sourceBuffer;
+        t.volume = cfg.vol;
+        t.pan = cfg.pan;
         t.low = 0;
         t.mid = 0;
         t.high = 0;
-        t.muted = idx !== 0;
+        t.muted = cfg.muted;
         t.solo = false;
       });
 
@@ -954,6 +1061,7 @@
       initAudio();
       if (audioCtx.state === "suspended") await audioCtx.resume();
       stopMix();
+      aiStemsApplied = false;
       sourceBuffer = await audioCtx.decodeAudioData(arrayBuffer);
       vocalCutBuffer = makeCenterVocalCutBuffer(sourceBuffer);
       document.getElementById("trackTitleLabel").textContent = titleText || "Audio Loaded";
@@ -1007,41 +1115,14 @@
       offMaster.gain.value = parseFloat(document.getElementById("masterVolSlider").value);
       offMaster.connect(offline.destination);
 
-      const anySolo = tracks.some((t) => t.solo);
       tracks.forEach((t) => {
         if (!t.buffer) return;
         const src = offline.createBufferSource();
         src.buffer = t.buffer;
         src.playbackRate.value = speed;
 
-        const low = offline.createBiquadFilter();
-        low.type = "lowshelf";
-        low.frequency.value = 180;
-        low.gain.value = t.low;
-
-        const mid = offline.createBiquadFilter();
-        mid.type = "peaking";
-        mid.frequency.value = 1200;
-        mid.Q.value = 1.0;
-        mid.gain.value = t.mid;
-
-        const high = offline.createBiquadFilter();
-        high.type = "highshelf";
-        high.frequency.value = 4200;
-        high.gain.value = t.high;
-
-        const g = offline.createGain();
-        g.gain.value = !t.muted && (!anySolo || t.solo) ? t.volume : 0;
-
-        const pan = offline.createStereoPanner();
-        pan.pan.value = t.pan;
-
-        src.connect(low);
-        low.connect(mid);
-        mid.connect(high);
-        high.connect(pan);
-        pan.connect(g);
-        g.connect(offMaster);
+        const nodes = buildTrackGraph(offline, t, offMaster);
+        src.connect(nodes.bandFilter);
         src.start(0);
       });
 
@@ -1230,6 +1311,7 @@
     document.getElementById("playBtn").onclick = () => (isPlaying ? pauseMix() : playMix());
     document.getElementById("stopBtn").onclick = stopMix;
     document.getElementById("exportWavBtn").onclick = exportMixToWav;
+    document.getElementById("runAiSplitBtn").onclick = runAiStemSeparation;
     document.getElementById("vocalCutBtn").onclick = () => {
       vocalCutEnabled = !vocalCutEnabled;
       applyVocalCutMode();
