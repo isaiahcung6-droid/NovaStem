@@ -282,10 +282,32 @@
       gap: 12px;
     }
 
+    .studio-banner {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #1b2434 0%, #141b27 100%);
+      border: 1px solid #2b3850;
+      border-radius: 12px;
+      padding: 10px 14px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      min-height: 118px;
+    }
+
+    .studio-logo-img {
+      max-height: 108px;
+      width: auto;
+      max-width: 100%;
+      object-fit: contain;
+      border-radius: 10px;
+      mix-blend-mode: lighten;
+      filter: contrast(1.06) saturate(1.08);
+    }
+
     .drop-hint {
       border: 1px dashed var(--border);
       border-radius: 10px;
-      padding: 18px 14px;
+      padding: 14px;
       text-align: center;
       font-size: 12px;
       color: var(--muted);
@@ -539,6 +561,15 @@
           </div>
 
           <div class="stack">
+            <div class="studio-banner" id="studioBanner">
+              <img
+                id="studioLogoImg"
+                class="studio-logo-img"
+                src="/rising-star-logo.png"
+                alt="Rising Star Music Studio"
+              />
+            </div>
+
             <div class="drop-hint">Drag &amp; drop MP3 / WAV / OGG file here, or click Load Audio File</div>
 
             <div class="row">
@@ -649,6 +680,18 @@
   </div>
 
   <script>
+    // Replace with your hosted studio logo image path/URL if needed
+    const STUDIO_LOGO_SRC = "/rising-star-logo.png";
+
+    const studioLogoImg = document.getElementById("studioLogoImg");
+    const studioBanner = document.getElementById("studioBanner");
+    if (studioLogoImg && studioBanner) {
+      studioLogoImg.src = STUDIO_LOGO_SRC;
+      studioLogoImg.onerror = () => {
+        studioBanner.style.display = "none";
+      };
+    }
+
     const STORAGE_KEY = "novastem_studio_v2";
     const TRIAL_DAYS = 3;
     const FREE_TRACK_LIMIT = 5;
