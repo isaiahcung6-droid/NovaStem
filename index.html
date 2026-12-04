@@ -75,10 +75,10 @@
       color: #ffffff;
     }
 
-    button.fx-on {
-      background: #0ea5e9;
-      border-color: #0ea5e9;
-      color: #081018;
+    button.fx-muted {
+      background: #ef4444;
+      border-color: #ef4444;
+      color: #ffffff;
       font-weight: 700;
     }
 
@@ -396,7 +396,7 @@
     }
 
     .ms-group button {
-      padding: 4px 8px;
+      padding: 4px 7px;
       font-size: 11px;
     }
 
@@ -780,12 +780,12 @@
     };
 
     const STEM_CONFIG = [
-      { name: "Vocals", vol: 1.0, pan: 0, muted: false, delayOn: true, reverbOn: true, bandType: "bandpass", freq: 1400, q: 0.7 },
-      { name: "Drums", vol: 0.35, pan: 0, muted: false, delayOn: false, reverbOn: false, bandType: "highpass", freq: 2500, q: 0.7 },
-      { name: "Bass", vol: 0.45, pan: 0, muted: false, delayOn: false, reverbOn: false, bandType: "lowpass", freq: 220, q: 0.8 },
-      { name: "Lead Guitar", vol: 0.25, pan: 0.25, muted: false, delayOn: true, reverbOn: true, bandType: "peaking", freq: 2200, q: 1.2 },
-      { name: "Keyboard 🎹", vol: 0.25, pan: -0.25, muted: false, delayOn: true, reverbOn: true, bandType: "peaking", freq: 850, q: 1.0 },
-      { name: "Instrumental", vol: 0.0, pan: 0, muted: true, delayOn: true, reverbOn: true, bandType: "allpass", freq: 1000, q: 1.0 }
+      { name: "Vocals", vol: 1.0, pan: 0, muted: false, delayMuted: false, reverbMuted: false, bandType: "bandpass", freq: 1400, q: 0.7 },
+      { name: "Drums", vol: 0.35, pan: 0, muted: false, delayMuted: true, reverbMuted: true, bandType: "highpass", freq: 2500, q: 0.7 },
+      { name: "Bass", vol: 0.45, pan: 0, muted: false, delayMuted: true, reverbMuted: true, bandType: "lowpass", freq: 220, q: 0.8 },
+      { name: "Lead Guitar", vol: 0.25, pan: 0.25, muted: false, delayMuted: false, reverbMuted: false, bandType: "peaking", freq: 2200, q: 1.2 },
+      { name: "Keyboard 🎹", vol: 0.25, pan: -0.25, muted: false, delayMuted: false, reverbMuted: false, bandType: "peaking", freq: 850, q: 1.0 },
+      { name: "Instrumental", vol: 0.0, pan: 0, muted: true, delayMuted: false, reverbMuted: false, bandType: "allpass", freq: 1000, q: 1.0 }
     ];
 
     let audioCtx = null;
@@ -831,8 +831,8 @@
       high: 0,
       muted: cfg.muted,
       solo: false,
-      delayOn: cfg.delayOn,
-      reverbOn: cfg.reverbOn,
+      delayMuted: cfg.delayMuted,
+      reverbMuted: cfg.reverbMuted,
       _preCutMuted: cfg.muted,
       _preCutVol: cfg.vol
     }));
@@ -870,7 +870,7 @@
       dFb.gain.value = delayFbVal;
 
       const dWet = ctx.createGain();
-      dWet.gain.value = delayMixVal * 1.4;
+      dWet.gain.value = delayMixVal * 1.5;
 
       delSendBus.connect(dNode);
       dNode.connect(dFb);
@@ -882,7 +882,7 @@
       conv.buffer = createImpulseBuffer(ctx, 2.4, 2.2);
 
       const rWet = ctx.createGain();
-      rWet.gain.value = reverbMixVal * 1.4;
+      rWet.gain.value = reverbMixVal * 1.5;
 
       revSendBus.connect(conv);
       conv.connect(rWet);
@@ -924,10 +924,10 @@
       gainNode.gain.value = audible ? Math.max(0, Math.min(1.5, t.volume)) : 0;
 
       const delaySendNode = ctx.createGain();
-      delaySendNode.gain.value = t.delayOn ? 1.35 : 0;
+      delaySendNode.gain.value = t.delayMuted ? 0 : 1.8;
 
       const reverbSendNode = ctx.createGain();
-      reverbSendNode.gain.value = t.reverbOn ? 1.35 : 0;
+      reverbSendNode.gain.value = t.reverbMuted ? 0 : 1.8;
 
       bandFilter.connect(lowEq);
       lowEq.connect(midEq);
@@ -996,11 +996,11 @@
       t.highEq.gain.setTargetAtTime(t.high, now, 0.015);
       if (t.delaySendNode) {
         t.delaySendNode.gain.cancelScheduledValues(now);
-        t.delaySendNode.gain.setTargetAtTime(t.delayOn ? 1.35 : 0, now, 0.01);
+        t.delaySendNode.gain.setValueAtTime(t.delayMuted ? 0 : 1.8, now);
       }
       if (t.reverbSendNode) {
         t.reverbSendNode.gain.cancelScheduledValues(now);
-        t.reverbSendNode.gain.setTargetAtTime(t.reverbOn ? 1.35 : 0, now, 0.01);
+        t.reverbSendNode.gain.setValueAtTime(t.reverbMuted ? 0 : 1.8, now);
       }
     }
 
@@ -1222,8 +1222,8 @@
         t.high = 0;
         t.muted = cfg.muted;
         t.solo = false;
-        t.delayOn = cfg.delayOn;
-        t.reverbOn = cfg.reverbOn;
+        t.delayMuted = cfg.delayMuted;
+        t.reverbMuted = cfg.reverbMuted;
         t._preCutMuted = cfg.muted;
         t._preCutVol = cfg.vol;
       });
@@ -1391,8 +1391,8 @@
             <div class="ms-group">
               <button class="mute-btn ${t.muted ? "active" : ""}" title="Mute Track">M</button>
               <button class="solo-btn ${t.solo ? "active" : ""}" title="Solo Track">S</button>
-              <button class="dly-btn ${t.delayOn ? "fx-on" : ""}" title="Toggle Delay Send">DLY</button>
-              <button class="rev-btn ${t.reverbOn ? "fx-on" : ""}" title="Toggle Reverb Send">REV</button>
+              <button class="dmute-btn ${t.delayMuted ? "fx-muted" : ""}" title="Mute Delay Send Only">D-M</button>
+              <button class="rmute-btn ${t.reverbMuted ? "fx-muted" : ""}" title="Mute Reverb Send Only">R-M</button>
             </div>
           </div>
           <div class="slider-line">
@@ -1424,13 +1424,13 @@
           refreshAllTracks();
           renderTracksUI();
         };
-        el.querySelector(".dly-btn").onclick = () => {
-          t.delayOn = !t.delayOn;
+        el.querySelector(".dmute-btn").onclick = () => {
+          t.delayMuted = !t.delayMuted;
           applyTrackParams(t);
           renderTracksUI();
         };
-        el.querySelector(".rev-btn").onclick = () => {
-          t.reverbOn = !t.reverbOn;
+        el.querySelector(".rmute-btn").onclick = () => {
+          t.reverbMuted = !t.reverbMuted;
           applyTrackParams(t);
           renderTracksUI();
         };
@@ -1557,7 +1557,7 @@
     document.getElementById("delayMixSlider").oninput = (e) => {
       const val = parseFloat(e.target.value);
       document.getElementById("delayMixVal").textContent = `${Math.round(val * 100)}%`;
-      if (delayWet && audioCtx) delayWet.gain.setTargetAtTime(val * 1.4, audioCtx.currentTime, 0.015);
+      if (delayWet && audioCtx) delayWet.gain.setTargetAtTime(val * 1.5, audioCtx.currentTime, 0.015);
     };
     document.getElementById("delayFbSlider").oninput = (e) => {
       const val = parseFloat(e.target.value);
@@ -1567,7 +1567,7 @@
     document.getElementById("reverbMixSlider").oninput = (e) => {
       const val = parseFloat(e.target.value);
       document.getElementById("reverbMixVal").textContent = `${Math.round(val * 100)}%`;
-      if (reverbWet && audioCtx) reverbWet.gain.setTargetAtTime(val * 1.4, audioCtx.currentTime, 0.015);
+      if (reverbWet && audioCtx) reverbWet.gain.setTargetAtTime(val * 1.5, audioCtx.currentTime, 0.015);
     };
 
     syncScreenState();
