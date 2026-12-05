@@ -180,12 +180,22 @@
     }
 
     .brand-sub {
-      font-family: "Cooper Black", "Cooper Std Black", Georgia, serif;
-      font-size: 13px;
-      font-weight: 900;
-      color: #38f2ff;
-      letter-spacing: 0.3px;
-      text-shadow: 0 0 8px rgba(56, 242, 255, 0.55);
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.35px;
+      background: linear-gradient(90deg, #38bdf8, #4ade80, #facc15, #38bdf8);
+      background-size: 220% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.55)) drop-shadow(0 0 14px rgba(74, 222, 128, 0.28));
+      animation: shinePower 4s linear infinite;
+    }
+
+    @keyframes shinePower {
+      0% { background-position: 0% center; }
+      100% { background-position: 220% center; }
     }
 
     .muted {
@@ -507,7 +517,7 @@
         <div class="logo">NS</div>
         <div>
           <div class="brand-title">NovaStem</div>
-          <div class="brand-sub">Power by @Rising Star Music Studio</div>
+          <div class="brand-sub">Powered by @Rising Star Music Studio</div>
         </div>
       </div>
 
@@ -535,7 +545,7 @@
         <div class="logo">NS</div>
         <div>
           <div class="brand-title">NovaStem</div>
-          <div class="brand-sub">Power by @Rising Star Music Studio</div>
+          <div class="brand-sub">Powered by @Rising Star Music Studio</div>
         </div>
       </div>
 
