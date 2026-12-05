@@ -830,6 +830,15 @@
       return Boolean(t.buffer) && !t.muted && (!anySolo || t.solo) && t.volume > 0.0001;
     }
 
+    // When Vocal volume is pushed above 100%, gently duck non-vocal stems so music does not overpower vocals
+    function getVocalDuckingFactor(t) {
+      if (t.id === 0) return 1.0;
+      const vocalTrack = tracks[0];
+      if (!vocalTrack || vocalTrack.muted || vocalTrack.volume <= 1.0) return 1.0;
+      const extraBoost = Math.min(0.5, vocalTrack.volume - 1.0);
+      return Math.max(0.55, 1.0 - extraBoost * 0.65);
+    }
+
     function getTargetSpeedRate() {
       return Math.max(0.5, Math.min(2.0, parseFloat(document.getElementById("speedSlider").value) || 1));
     }
@@ -867,13 +876,13 @@
       const bassBuf = await renderFilterChain(midBuf, (off, src) => {
         const lp1 = off.createBiquadFilter();
         lp1.type = "lowpass";
-        lp1.frequency.value = 195;
-        lp1.Q.value = 1.0;
+        lp1.frequency.value = 185;
+        lp1.Q.value = 1.05;
 
         const lp2 = off.createBiquadFilter();
         lp2.type = "lowpass";
-        lp2.frequency.value = 195;
-        lp2.Q.value = 0.9;
+        lp2.frequency.value = 185;
+        lp2.Q.value = 0.95;
 
         src.connect(lp1);
         lp1.connect(lp2);
@@ -883,49 +892,64 @@
       const drumsBuf = await renderFilterChain(fullBuf, (off, src) => {
         const hp = off.createBiquadFilter();
         hp.type = "highpass";
-        hp.frequency.value = 2600;
+        hp.frequency.value = 3200;
         hp.Q.value = 0.85;
 
         const lowKick = off.createBiquadFilter();
         lowKick.type = "bandpass";
-        lowKick.frequency.value = 115;
-        lowKick.Q.value = 1.6;
+        lowKick.frequency.value = 110;
+        lowKick.Q.value = 1.7;
 
         const mix = off.createGain();
-        mix.gain.value = 0.7;
+        mix.gain.value = 0.65;
 
         src.connect(hp);
         hp.connect(mix);
 
         const kickGain = off.createGain();
-        kickGain.gain.value = 0.55;
+        kickGain.gain.value = 0.5;
         src.connect(lowKick);
         lowKick.connect(kickGain);
         kickGain.connect(mix);
         return mix;
       });
 
+      // Focused center vocal band (340 Hz - 3400 Hz) with strong presence around 1850 Hz
       const vocalsBuf = await renderFilterChain(midBuf, (off, src) => {
         const hp = off.createBiquadFilter();
         hp.type = "highpass";
-        hp.frequency.value = 420;
-        hp.Q.value = 0.9;
+        hp.frequency.value = 340;
+        hp.Q.value = 1.0;
 
         const lp = off.createBiquadFilter();
         lp.type = "lowpass";
-        lp.frequency.value = 3100;
-        lp.Q.value = 0.9;
+        lp.frequency.value = 3400;
+        lp.Q.value = 1.0;
+
+        const bodyCut = off.createBiquadFilter();
+        bodyCut.type = "peaking";
+        bodyCut.frequency.value = 560;
+        bodyCut.Q.value = 1.3;
+        bodyCut.gain.value = -3.0;
 
         const presence = off.createBiquadFilter();
         presence.type = "peaking";
-        presence.frequency.value = 1750;
-        presence.Q.value = 1.4;
-        presence.gain.value = 4.5;
+        presence.frequency.value = 1850;
+        presence.Q.value = 1.35;
+        presence.gain.value = 6.5;
+
+        const air = off.createBiquadFilter();
+        air.type = "peaking";
+        air.frequency.value = 2850;
+        air.Q.value = 1.4;
+        air.gain.value = 3.5;
 
         src.connect(hp);
-        hp.connect(lp);
-        lp.connect(presence);
-        return presence;
+        hp.connect(bodyCut);
+        bodyCut.connect(presence);
+        presence.connect(air);
+        air.connect(lp);
+        return lp;
       });
 
       const keyboardBuf = await renderFilterChain(fullBuf, (off, src) => {
@@ -968,12 +992,12 @@
       const instrumentalBuf = await renderFilterChain(fullBuf, (off, src) => {
         const notch1 = off.createBiquadFilter();
         notch1.type = "notch";
-        notch1.frequency.value = 1250;
+        notch1.frequency.value = 1350;
         notch1.Q.value = 1.1;
 
         const notch2 = off.createBiquadFilter();
         notch2.type = "notch";
-        notch2.frequency.value = 2100;
+        notch2.frequency.value = 2150;
         notch2.Q.value = 1.2;
 
         src.connect(notch1);
@@ -1166,7 +1190,8 @@
 
       const gainNode = ctx.createGain();
       const audible = isTrackAudible(t);
-      gainNode.gain.value = audible ? Math.max(0, Math.min(1.5, t.volume)) : 0;
+      const duckFactor = getVocalDuckingFactor(t);
+      gainNode.gain.value = audible ? Math.max(0, Math.min(1.5, t.volume * duckFactor)) : 0;
 
       const delaySendNode = ctx.createGain();
       delaySendNode.gain.value = audible && !t.delayMuted ? 1.8 : 0;
@@ -1231,7 +1256,8 @@
     function applyTrackParams(t) {
       if (!audioCtx || !t.gainNode) return;
       const audible = isTrackAudible(t);
-      const safeVol = audible ? Math.max(0, Math.min(1.5, t.volume)) : 0;
+      const duckFactor = getVocalDuckingFactor(t);
+      const safeVol = audible ? Math.max(0, Math.min(1.5, t.volume * duckFactor)) : 0;
       const now = audioCtx.currentTime;
       t.gainNode.gain.cancelScheduledValues(now);
       t.gainNode.gain.setValueAtTime(safeVol, now);
@@ -1738,7 +1764,11 @@
           }
           trackStateEl.textContent = getTrackStatusLabel(t);
           volLbl.textContent = `${Math.round(t.volume * 100)}%`;
-          applyTrackParams(t);
+          if (t.id === 0) {
+            refreshAllTracks();
+          } else {
+            applyTrackParams(t);
+          }
         };
 
         const setTrackPan = (nextPan) => {
