@@ -54,7 +54,7 @@
     }
 
     button:disabled {
-      opacity: 0.55;
+      opacity: 0.5;
       cursor: not-allowed;
     }
 
@@ -451,7 +451,7 @@
               <button class="primary" id="playBtn">Play</button>
               <button id="fwBtn" title="Forward 5 seconds">FW</button>
               <button id="stopBtn">Stop</button>
-              <button id="exportWavBtn">Export WAV</button>
+              <button id="exportWavBtn" disabled title="Export mixed audio as WAV">Export WAV</button>
             </div>
 
             <div class="row" style="gap:10px;">
@@ -830,7 +830,6 @@
       return Boolean(t.buffer) && !t.muted && (!anySolo || t.solo) && t.volume > 0.0001;
     }
 
-    // When Vocal volume is pushed above 100%, gently duck non-vocal stems so music does not overpower vocals
     function getVocalDuckingFactor(t) {
       if (t.id === 0) return 1.0;
       const vocalTrack = tracks[0];
@@ -914,7 +913,6 @@
         return mix;
       });
 
-      // Focused center vocal band (340 Hz - 3400 Hz) with strong presence around 1850 Hz
       const vocalsBuf = await renderFilterChain(midBuf, (off, src) => {
         const hp = off.createBiquadFilter();
         hp.type = "highpass";
@@ -1283,6 +1281,13 @@
       return Math.max(0, ...tracks.map((t) => (t.buffer ? t.buffer.duration : 0)));
     }
 
+    function syncExportButtonState() {
+      const exportBtn = document.getElementById("exportWavBtn");
+      if (exportBtn) {
+        exportBtn.disabled = getMaxDuration() <= 0;
+      }
+    }
+
     function getCurrentTrackTime() {
       const dur = getMaxDuration();
       if (!isPlaying || !audioCtx) return Math.min(dur, Math.max(0, pauseOffset));
@@ -1504,6 +1509,7 @@
       document.getElementById("trackTitleLabel").textContent = titleText || "Audio Loaded";
       document.getElementById("visHint").style.display = "none";
       document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(dur)}`;
+      syncExportButtonState();
       refreshAllTracks();
       renderTracksUI();
       await playMix(0);
@@ -1592,40 +1598,52 @@
     async function exportMixToWav() {
       const dur = getMaxDuration();
       if (dur <= 0) return;
-      const sr = 44100;
-      const speedRate = getTargetSpeedRate();
-      const tailSec = 2.5;
-      const totalSamples = Math.max(1, Math.ceil(((dur / speedRate) + tailSec) * sr));
-      const offline = new OfflineAudioContext(2, totalSamples, sr);
+      const exportBtn = document.getElementById("exportWavBtn");
+      const statusEl = document.getElementById("statusText");
+      exportBtn.disabled = true;
+      exportBtn.textContent = "Exporting...";
+      statusEl.textContent = "Exporting WAV...";
 
-      const offDryBus = offline.createGain();
-      const offDelSendBus = offline.createGain();
-      const offRevSendBus = offline.createGain();
-      const offMaster = offline.createGain();
-      offMaster.gain.value = parseFloat(document.getElementById("masterVolSlider").value);
-      attachMasterFx(offline, offDryBus, offDelSendBus, offRevSendBus, offMaster);
-      offMaster.connect(offline.destination);
+      try {
+        const sr = 44100;
+        const speedRate = getTargetSpeedRate();
+        const tailSec = 2.5;
+        const totalSamples = Math.max(1, Math.ceil(((dur / speedRate) + tailSec) * sr));
+        const offline = new OfflineAudioContext(2, totalSamples, sr);
 
-      tracks.forEach((t) => {
-        if (!t.buffer) return;
-        const shiftedBuf = semitoneShift !== 0 ? pitchShiftAudioBuffer(t.buffer, semitoneShift) : t.buffer;
-        const src = offline.createBufferSource();
-        src.buffer = shiftedBuf;
-        src.playbackRate.value = speedRate;
+        const offDryBus = offline.createGain();
+        const offDelSendBus = offline.createGain();
+        const offRevSendBus = offline.createGain();
+        const offMaster = offline.createGain();
+        offMaster.gain.value = parseFloat(document.getElementById("masterVolSlider").value);
+        attachMasterFx(offline, offDryBus, offDelSendBus, offRevSendBus, offMaster);
+        offMaster.connect(offline.destination);
 
-        const nodes = buildTrackGraph(offline, t, offDryBus, offDelSendBus, offRevSendBus);
-        src.connect(nodes.entryNode);
-        src.start(0);
-      });
+        tracks.forEach((t) => {
+          if (!t.buffer) return;
+          const shiftedBuf = semitoneShift !== 0 ? pitchShiftAudioBuffer(t.buffer, semitoneShift) : t.buffer;
+          const src = offline.createBufferSource();
+          src.buffer = shiftedBuf;
+          src.playbackRate.value = speedRate;
 
-      const rendered = await offline.startRendering();
-      const wavBlob = audioBufferToWavBlob(rendered);
-      const url = URL.createObjectURL(wavBlob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "NovaStem_Mix.wav";
-      a.click();
-      URL.revokeObjectURL(url);
+          const nodes = buildTrackGraph(offline, t, offDryBus, offDelSendBus, offRevSendBus);
+          src.connect(nodes.entryNode);
+          src.start(0);
+        });
+
+        const rendered = await offline.startRendering();
+        const wavBlob = audioBufferToWavBlob(rendered);
+        const url = URL.createObjectURL(wavBlob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "NovaStem_Mix.wav";
+        a.click();
+        URL.revokeObjectURL(url);
+        statusEl.textContent = "Exported NovaStem_Mix.wav";
+      } finally {
+        exportBtn.textContent = "Export WAV";
+        syncExportButtonState();
+      }
     }
 
     function audioBufferToWavBlob(buffer) {
@@ -1956,6 +1974,7 @@
     document.getElementById("reverbMixDownBtn").onclick = () => stepSlider("reverbMixSlider", -0.01, 0, 1, 2, updateReverbMixValue);
     document.getElementById("reverbMixUpBtn").onclick = () => stepSlider("reverbMixSlider", 0.01, 0, 1, 2, updateReverbMixValue);
 
+    syncExportButtonState();
     renderTracksUI();
     drawLoop();
   </script>
