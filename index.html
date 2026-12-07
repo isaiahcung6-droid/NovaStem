@@ -332,6 +332,7 @@
       padding: 14px;
       display: grid;
       gap: 10px;
+      align-content: start;
     }
 
     .track-top {
@@ -396,6 +397,84 @@
 
     .eq-col input[type="range"] {
       width: 100%;
+    }
+
+    /* Professional Vocal FX Rack */
+    .vocal-pro-rack {
+      background: linear-gradient(180deg, rgba(16, 23, 36, 0.96), rgba(12, 16, 23, 0.98));
+      border: 1px solid #31415e;
+      border-radius: 10px;
+      padding: 10px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .vocal-pro-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .vocal-pro-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: var(--power-blue);
+      text-transform: uppercase;
+    }
+
+    .preset-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .preset-pill {
+      padding: 2px 7px;
+      font-size: 10px;
+      font-weight: 600;
+      border-radius: 6px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .preset-pill.active,
+    .preset-pill:hover:not(:disabled) {
+      border-color: var(--power-blue);
+      color: #ffffff;
+      background: rgba(56, 189, 248, 0.16);
+    }
+
+    .pro-fx-line {
+      display: grid;
+      grid-template-columns: 54px 1fr 44px;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .pro-fx-ctrl {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .pro-fx-ctrl input[type="range"] {
+      width: 100%;
+      min-width: 60px;
+      accent-color: var(--power-blue);
+    }
+
+    .pro-fx-val {
+      text-align: right;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
     }
 
     /* 5-Star Rating Footer */
@@ -940,6 +1019,53 @@
       { name: "Instrumental", vol: 0.85, pan: 0, muted: false, delayMuted: false, reverbMuted: false }
     ];
 
+    const VOCAL_PRO_PRESETS = {
+      clean: {
+        label: "Clean",
+        hpfFreq: 80,
+        compAmount: 0,
+        deEssAmount: 0,
+        warmthAmount: 0,
+        airGain: 0,
+        low: 0,
+        mid: 0,
+        high: 0
+      },
+      pop: {
+        label: "Studio Pop",
+        hpfFreq: 95,
+        compAmount: 0.45,
+        deEssAmount: 0.35,
+        warmthAmount: 0.22,
+        airGain: 3.5,
+        low: -1,
+        mid: 2,
+        high: 2
+      },
+      rnb: {
+        label: "Warm R&B",
+        hpfFreq: 85,
+        compAmount: 0.55,
+        deEssAmount: 0.40,
+        warmthAmount: 0.42,
+        airGain: 2.5,
+        low: 1,
+        mid: -1,
+        high: 2
+      },
+      radio: {
+        label: "Radio Crisp",
+        hpfFreq: 120,
+        compAmount: 0.70,
+        deEssAmount: 0.50,
+        warmthAmount: 0.30,
+        airGain: 5.0,
+        low: -3,
+        mid: 3,
+        high: 4
+      }
+    };
+
     let audioCtx = null;
     let dryBus = null;
     let delaySendBus = null;
@@ -972,6 +1098,12 @@
       lowEq: null,
       midEq: null,
       highEq: null,
+      hpfNode: null,
+      compNode: null,
+      compMakeupNode: null,
+      deEssNode: null,
+      warmthNode: null,
+      airNode: null,
       delaySendNode: null,
       reverbSendNode: null,
       volume: cfg.vol,
@@ -979,11 +1111,29 @@
       low: 0,
       mid: 0,
       high: 0,
+      hpfFreq: 80,
+      compAmount: 0,
+      deEssAmount: 0,
+      warmthAmount: 0,
+      airGain: 0,
+      activePreset: "clean",
       muted: cfg.muted,
       solo: false,
       delayMuted: cfg.delayMuted,
       reverbMuted: cfg.reverbMuted
     }));
+
+    function makeWarmthCurve(amount) {
+      const n = 2048;
+      const curve = new Float32Array(n);
+      const drive = 1 + Math.max(0, Math.min(1, amount)) * 3.8;
+      const norm = Math.tanh(drive);
+      for (let i = 0; i < n; i++) {
+        const x = (i * 2) / (n - 1) - 1;
+        curve[i] = norm > 0.0001 ? Math.tanh(x * drive) / norm : x;
+      }
+      return curve;
+    }
 
     function isTrackAudible(t) {
       const anySolo = tracks.some((tr) => tr.solo);
@@ -1373,6 +1523,13 @@
     }
 
     function buildTrackGraph(ctx, t, targetDryBus, targetDelayBus, targetReverbBus) {
+      let hpfNode = null;
+      let compNode = null;
+      let compMakeupNode = null;
+      let deEssNode = null;
+      let warmthNode = null;
+      let airNode = null;
+
       const lowEq = ctx.createBiquadFilter();
       lowEq.type = "lowshelf";
       lowEq.frequency.value = 180;
@@ -1403,9 +1560,56 @@
       const reverbSendNode = ctx.createGain();
       reverbSendNode.gain.value = audible && !t.reverbMuted ? 1.8 : 0;
 
-      lowEq.connect(midEq);
-      midEq.connect(highEq);
-      highEq.connect(panNode);
+      let entryNode = lowEq;
+
+      if (t.id === 0) {
+        hpfNode = ctx.createBiquadFilter();
+        hpfNode.type = "highpass";
+        hpfNode.frequency.value = t.hpfFreq;
+        hpfNode.Q.value = 0.85;
+
+        compNode = ctx.createDynamicsCompressor();
+        compNode.threshold.value = -8 - t.compAmount * 28;
+        compNode.knee.value = 10;
+        compNode.ratio.value = 1 + t.compAmount * 6.5;
+        compNode.attack.value = 0.008;
+        compNode.release.value = 0.16;
+
+        compMakeupNode = ctx.createGain();
+        compMakeupNode.gain.value = 1 + t.compAmount * 0.55;
+
+        deEssNode = ctx.createBiquadFilter();
+        deEssNode.type = "peaking";
+        deEssNode.frequency.value = 6600;
+        deEssNode.Q.value = 2.6;
+        deEssNode.gain.value = -t.deEssAmount * 11;
+
+        warmthNode = ctx.createWaveShaper();
+        warmthNode.oversample = "2x";
+        warmthNode.curve = makeWarmthCurve(t.warmthAmount);
+
+        airNode = ctx.createBiquadFilter();
+        airNode.type = "highshelf";
+        airNode.frequency.value = 10500;
+        airNode.gain.value = t.airGain;
+
+        hpfNode.connect(compNode);
+        compNode.connect(compMakeupNode);
+        compMakeupNode.connect(deEssNode);
+        deEssNode.connect(warmthNode);
+        warmthNode.connect(lowEq);
+        lowEq.connect(midEq);
+        midEq.connect(highEq);
+        highEq.connect(airNode);
+        airNode.connect(panNode);
+
+        entryNode = hpfNode;
+      } else {
+        lowEq.connect(midEq);
+        midEq.connect(highEq);
+        highEq.connect(panNode);
+      }
+
       panNode.connect(gainNode);
 
       gainNode.connect(targetDryBus);
@@ -1414,7 +1618,22 @@
       gainNode.connect(reverbSendNode);
       reverbSendNode.connect(targetReverbBus);
 
-      return { entryNode: lowEq, lowEq, midEq, highEq, panNode, gainNode, delaySendNode, reverbSendNode };
+      return {
+        entryNode,
+        lowEq,
+        midEq,
+        highEq,
+        panNode,
+        gainNode,
+        hpfNode,
+        compNode,
+        compMakeupNode,
+        deEssNode,
+        warmthNode,
+        airNode,
+        delaySendNode,
+        reverbSendNode
+      };
     }
 
     function initAudio() {
@@ -1446,11 +1665,18 @@
 
       tracks.forEach((t) => {
         const nodes = buildTrackGraph(audioCtx, t, dryBus, delaySendBus, reverbSendBus);
+        t.entryNode = nodes.entryNode;
         t.lowEq = nodes.lowEq;
         t.midEq = nodes.midEq;
         t.highEq = nodes.highEq;
         t.panNode = nodes.panNode;
         t.gainNode = nodes.gainNode;
+        t.hpfNode = nodes.hpfNode;
+        t.compNode = nodes.compNode;
+        t.compMakeupNode = nodes.compMakeupNode;
+        t.deEssNode = nodes.deEssNode;
+        t.warmthNode = nodes.warmthNode;
+        t.airNode = nodes.airNode;
         t.delaySendNode = nodes.delaySendNode;
         t.reverbSendNode = nodes.reverbSendNode;
         applyTrackParams(t);
@@ -1469,6 +1695,27 @@
       t.lowEq.gain.setTargetAtTime(t.low, now, 0.015);
       t.midEq.gain.setTargetAtTime(t.mid, now, 0.015);
       t.highEq.gain.setTargetAtTime(t.high, now, 0.015);
+
+      if (t.id === 0) {
+        if (t.hpfNode) t.hpfNode.frequency.setTargetAtTime(t.hpfFreq, now, 0.015);
+        if (t.compNode) {
+          t.compNode.threshold.setTargetAtTime(-8 - t.compAmount * 28, now, 0.015);
+          t.compNode.ratio.setTargetAtTime(1 + t.compAmount * 6.5, now, 0.015);
+        }
+        if (t.compMakeupNode) {
+          t.compMakeupNode.gain.setTargetAtTime(1 + t.compAmount * 0.55, now, 0.015);
+        }
+        if (t.deEssNode) {
+          t.deEssNode.gain.setTargetAtTime(-t.deEssAmount * 11, now, 0.015);
+        }
+        if (t.warmthNode) {
+          t.warmthNode.curve = makeWarmthCurve(t.warmthAmount);
+        }
+        if (t.airNode) {
+          t.airNode.gain.setTargetAtTime(t.airGain, now, 0.015);
+        }
+      }
+
       if (t.delaySendNode) {
         t.delaySendNode.gain.cancelScheduledValues(now);
         t.delaySendNode.gain.setValueAtTime(audible && !t.delayMuted ? 1.8 : 0, now);
@@ -1542,7 +1789,7 @@
 
         const shifter = createIndependentPitchShifter(audioCtx, semitoneShift);
         src.connect(shifter.input);
-        shifter.output.connect(t.lowEq);
+        shifter.output.connect(t.entryNode || t.lowEq);
         src.start(0, offset);
 
         t.source = src;
@@ -1661,6 +1908,12 @@
         t.low = 0;
         t.mid = 0;
         t.high = 0;
+        t.hpfFreq = 80;
+        t.compAmount = 0;
+        t.deEssAmount = 0;
+        t.warmthAmount = 0;
+        t.airGain = 0;
+        t.activePreset = "clean";
         t.muted = cfg.muted;
         t.solo = false;
         t.delayMuted = cfg.delayMuted;
@@ -1901,6 +2154,22 @@
       return "Active";
     }
 
+    function applyVocalPreset(t, presetKey) {
+      const p = VOCAL_PRO_PRESETS[presetKey];
+      if (!p || t.id !== 0) return;
+      t.hpfFreq = p.hpfFreq;
+      t.compAmount = p.compAmount;
+      t.deEssAmount = p.deEssAmount;
+      t.warmthAmount = p.warmthAmount;
+      t.airGain = p.airGain;
+      t.low = p.low;
+      t.mid = p.mid;
+      t.high = p.high;
+      t.activePreset = presetKey;
+      applyTrackParams(t);
+      renderTracksUI();
+    }
+
     function renderTracksUI() {
       const container = document.getElementById("tracksContainer");
       container.innerHTML = "";
@@ -1909,6 +2178,70 @@
         const el = document.createElement("div");
         el.className = "track-card";
         el.dataset.trackId = String(t.id);
+
+        const vocalProHtml = t.id === 0 ? `
+          <div class="vocal-pro-rack">
+            <div class="vocal-pro-head">
+              <span class="vocal-pro-title">Pro Vocal FX</span>
+              <div class="preset-pills">
+                ${Object.entries(VOCAL_PRO_PRESETS).map(([k, p]) => `
+                  <button type="button" class="preset-pill ${t.activePreset === k ? "active" : ""}" data-preset="${k}">${p.label}</button>
+                `).join("")}
+              </div>
+            </div>
+
+            <div class="pro-fx-line">
+              <span>HPF</span>
+              <div class="pro-fx-ctrl">
+                <button type="button" class="mini-step hpf-down-btn">-</button>
+                <input class="hpf-slider" type="range" min="20" max="220" step="5" value="${t.hpfFreq}" />
+                <button type="button" class="mini-step hpf-up-btn">+</button>
+              </div>
+              <span class="pro-fx-val hpf-lbl">${t.hpfFreq}Hz</span>
+            </div>
+
+            <div class="pro-fx-line">
+              <span>Comp</span>
+              <div class="pro-fx-ctrl">
+                <button type="button" class="mini-step comp-down-btn">-</button>
+                <input class="comp-slider" type="range" min="0" max="1" step="0.01" value="${t.compAmount}" />
+                <button type="button" class="mini-step comp-up-btn">+</button>
+              </div>
+              <span class="pro-fx-val comp-lbl">${Math.round(t.compAmount * 100)}%</span>
+            </div>
+
+            <div class="pro-fx-line">
+              <span>De-Ess</span>
+              <div class="pro-fx-ctrl">
+                <button type="button" class="mini-step deess-down-btn">-</button>
+                <input class="deess-slider" type="range" min="0" max="1" step="0.01" value="${t.deEssAmount}" />
+                <button type="button" class="mini-step deess-up-btn">+</button>
+              </div>
+              <span class="pro-fx-val deess-lbl">${Math.round(t.deEssAmount * 100)}%</span>
+            </div>
+
+            <div class="pro-fx-line">
+              <span>Warmth</span>
+              <div class="pro-fx-ctrl">
+                <button type="button" class="mini-step warmth-down-btn">-</button>
+                <input class="warmth-slider" type="range" min="0" max="1" step="0.01" value="${t.warmthAmount}" />
+                <button type="button" class="mini-step warmth-up-btn">+</button>
+              </div>
+              <span class="pro-fx-val warmth-lbl">${Math.round(t.warmthAmount * 100)}%</span>
+            </div>
+
+            <div class="pro-fx-line">
+              <span>Air</span>
+              <div class="pro-fx-ctrl">
+                <button type="button" class="mini-step air-down-btn">-</button>
+                <input class="air-slider" type="range" min="0" max="10" step="0.5" value="${t.airGain}" />
+                <button type="button" class="mini-step air-up-btn">+</button>
+              </div>
+              <span class="pro-fx-val air-lbl">+${t.airGain.toFixed(1)}dB</span>
+            </div>
+          </div>
+        ` : "";
+
         el.innerHTML = `
           <div class="track-top">
             <div>
@@ -1966,6 +2299,7 @@
               </div>
             </div>
           </div>
+          ${vocalProHtml}
         `;
 
         const cardEl = el;
@@ -2033,48 +2367,133 @@
 
         lowSlider.oninput = (e) => {
           t.low = parseFloat(e.target.value) || 0;
+          t.activePreset = "";
           applyTrackParams(t);
         };
         cardEl.querySelector(".low-down-btn").onclick = () => {
           t.low = Math.max(-12, t.low - 1);
+          t.activePreset = "";
           lowSlider.value = String(t.low);
           applyTrackParams(t);
         };
         cardEl.querySelector(".low-up-btn").onclick = () => {
           t.low = Math.min(12, t.low + 1);
+          t.activePreset = "";
           lowSlider.value = String(t.low);
           applyTrackParams(t);
         };
 
         midSlider.oninput = (e) => {
           t.mid = parseFloat(e.target.value) || 0;
+          t.activePreset = "";
           applyTrackParams(t);
         };
         cardEl.querySelector(".mid-down-btn").onclick = () => {
           t.mid = Math.max(-12, t.mid - 1);
+          t.activePreset = "";
           midSlider.value = String(t.mid);
           applyTrackParams(t);
         };
         cardEl.querySelector(".mid-up-btn").onclick = () => {
           t.mid = Math.min(12, t.mid + 1);
+          t.activePreset = "";
           midSlider.value = String(t.mid);
           applyTrackParams(t);
         };
 
         highSlider.oninput = (e) => {
           t.high = parseFloat(e.target.value) || 0;
+          t.activePreset = "";
           applyTrackParams(t);
         };
         cardEl.querySelector(".high-down-btn").onclick = () => {
           t.high = Math.max(-12, t.high - 1);
+          t.activePreset = "";
           highSlider.value = String(t.high);
           applyTrackParams(t);
         };
         cardEl.querySelector(".high-up-btn").onclick = () => {
           t.high = Math.min(12, t.high + 1);
+          t.activePreset = "";
           highSlider.value = String(t.high);
           applyTrackParams(t);
         };
+
+        if (t.id === 0) {
+          const clearPresetHighlight = () => {
+            t.activePreset = "";
+            cardEl.querySelectorAll(".preset-pill").forEach((b) => b.classList.remove("active"));
+          };
+
+          cardEl.querySelectorAll(".preset-pill").forEach((btn) => {
+            btn.onclick = () => applyVocalPreset(t, btn.dataset.preset);
+          });
+
+          const hpfSlider = cardEl.querySelector(".hpf-slider");
+          const hpfLbl = cardEl.querySelector(".hpf-lbl");
+          const setHpf = (val) => {
+            t.hpfFreq = Math.max(20, Math.min(220, Math.round(val)));
+            hpfSlider.value = String(t.hpfFreq);
+            hpfLbl.textContent = `${t.hpfFreq}Hz`;
+            clearPresetHighlight();
+            applyTrackParams(t);
+          };
+          hpfSlider.oninput = (e) => setHpf(parseFloat(e.target.value) || 80);
+          cardEl.querySelector(".hpf-down-btn").onclick = () => setHpf(t.hpfFreq - 5);
+          cardEl.querySelector(".hpf-up-btn").onclick = () => setHpf(t.hpfFreq + 5);
+
+          const compSlider = cardEl.querySelector(".comp-slider");
+          const compLbl = cardEl.querySelector(".comp-lbl");
+          const setComp = (val) => {
+            t.compAmount = Math.max(0, Math.min(1, Number(val.toFixed(2))));
+            compSlider.value = String(t.compAmount);
+            compLbl.textContent = `${Math.round(t.compAmount * 100)}%`;
+            clearPresetHighlight();
+            applyTrackParams(t);
+          };
+          compSlider.oninput = (e) => setComp(parseFloat(e.target.value) || 0);
+          cardEl.querySelector(".comp-down-btn").onclick = () => setComp(t.compAmount - 0.02);
+          cardEl.querySelector(".comp-up-btn").onclick = () => setComp(t.compAmount + 0.02);
+
+          const deEssSlider = cardEl.querySelector(".deess-slider");
+          const deEssLbl = cardEl.querySelector(".deess-lbl");
+          const setDeEss = (val) => {
+            t.deEssAmount = Math.max(0, Math.min(1, Number(val.toFixed(2))));
+            deEssSlider.value = String(t.deEssAmount);
+            deEssLbl.textContent = `${Math.round(t.deEssAmount * 100)}%`;
+            clearPresetHighlight();
+            applyTrackParams(t);
+          };
+          deEssSlider.oninput = (e) => setDeEss(parseFloat(e.target.value) || 0);
+          cardEl.querySelector(".deess-down-btn").onclick = () => setDeEss(t.deEssAmount - 0.02);
+          cardEl.querySelector(".deess-up-btn").onclick = () => setDeEss(t.deEssAmount + 0.02);
+
+          const warmthSlider = cardEl.querySelector(".warmth-slider");
+          const warmthLbl = cardEl.querySelector(".warmth-lbl");
+          const setWarmth = (val) => {
+            t.warmthAmount = Math.max(0, Math.min(1, Number(val.toFixed(2))));
+            warmthSlider.value = String(t.warmthAmount);
+            warmthLbl.textContent = `${Math.round(t.warmthAmount * 100)}%`;
+            clearPresetHighlight();
+            applyTrackParams(t);
+          };
+          warmthSlider.oninput = (e) => setWarmth(parseFloat(e.target.value) || 0);
+          cardEl.querySelector(".warmth-down-btn").onclick = () => setWarmth(t.warmthAmount - 0.02);
+          cardEl.querySelector(".warmth-up-btn").onclick = () => setWarmth(t.warmthAmount + 0.02);
+
+          const airSlider = cardEl.querySelector(".air-slider");
+          const airLbl = cardEl.querySelector(".air-lbl");
+          const setAir = (val) => {
+            t.airGain = Math.max(0, Math.min(10, Number(val.toFixed(1))));
+            airSlider.value = String(t.airGain);
+            airLbl.textContent = `+${t.airGain.toFixed(1)}dB`;
+            clearPresetHighlight();
+            applyTrackParams(t);
+          };
+          airSlider.oninput = (e) => setAir(parseFloat(e.target.value) || 0);
+          cardEl.querySelector(".air-down-btn").onclick = () => setAir(t.airGain - 0.5);
+          cardEl.querySelector(".air-up-btn").onclick = () => setAir(t.airGain + 0.5);
+        }
 
         container.appendChild(cardEl);
       });
