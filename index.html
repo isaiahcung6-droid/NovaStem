@@ -388,6 +388,83 @@
     .eq-col input[type="range"] {
       width: 100%;
     }
+
+    /* 5-Star Rating Footer */
+    .rating-footer {
+      max-width: 1280px;
+      margin: 0 auto 24px;
+      padding: 0 20px;
+    }
+
+    .rating-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .rating-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .rating-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .star-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .star-btn {
+      background: transparent;
+      border: none;
+      padding: 2px 3px;
+      font-size: 20px;
+      line-height: 1;
+      color: #334155;
+      cursor: pointer;
+      transition: transform 0.12s ease, color 0.12s ease, text-shadow 0.12s ease;
+    }
+
+    .star-btn:hover:not(:disabled) {
+      background: transparent;
+      border-color: transparent;
+      transform: scale(1.18);
+    }
+
+    .star-btn.active,
+    .star-btn.hovered {
+      color: #facc15;
+      text-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
+    }
+
+    .rating-stats {
+      font-size: 12px;
+      color: var(--power-blue);
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 7px;
+      font-weight: 600;
+    }
+
+    .rating-thanks {
+      font-size: 12px;
+      color: #4ade80;
+      font-weight: 600;
+    }
   </style>
 </head>
 <body>
@@ -512,6 +589,24 @@
         <div class="mixer-grid" id="tracksContainer"></div>
       </section>
     </main>
+
+    <footer class="rating-footer">
+      <div class="rating-card">
+        <div class="rating-box">
+          <span class="rating-label">Rate NovaStem:</span>
+          <div id="starGroup" class="star-group" role="radiogroup" aria-label="Rate NovaStem from 1 to 5 stars">
+            <button type="button" class="star-btn" data-star="1" title="1 Star" aria-label="1 Star">★</button>
+            <button type="button" class="star-btn" data-star="2" title="2 Stars" aria-label="2 Stars">★</button>
+            <button type="button" class="star-btn" data-star="3" title="3 Stars" aria-label="3 Stars">★</button>
+            <button type="button" class="star-btn" data-star="4" title="4 Stars" aria-label="4 Stars">★</button>
+            <button type="button" class="star-btn" data-star="5" title="5 Stars" aria-label="5 Stars">★</button>
+          </div>
+          <span id="ratingStats" class="rating-stats">Tap a star to rate</span>
+          <span id="ratingThanks" class="rating-thanks"></span>
+        </div>
+        <span class="muted">NovaStem • @Rising Star Music Studio</span>
+      </div>
+    </footer>
   </div>
 
   <script>
@@ -768,6 +863,62 @@
     if (studioLogoImg) {
       studioLogoImg.src = STUDIO_LOGO_SRC;
     }
+
+    /* 5-Star Rating Logic */
+    const RATING_STORAGE_KEY = "novastem_user_rating_v1";
+    const starButtons = Array.from(document.querySelectorAll(".star-btn"));
+    const ratingStatsEl = document.getElementById("ratingStats");
+    const ratingThanksEl = document.getElementById("ratingThanks");
+
+    function loadRatingState() {
+      try {
+        const raw = localStorage.getItem(RATING_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.userRating === "number") {
+            return parsed;
+          }
+        }
+      } catch (_) {}
+      return { userRating: 0 };
+    }
+
+    function renderRatingUI(hoverVal = 0) {
+      const state = loadRatingState();
+      const activeVal = hoverVal > 0 ? hoverVal : state.userRating;
+
+      starButtons.forEach(btn => {
+        const val = Number(btn.dataset.star);
+        btn.classList.toggle("active", state.userRating > 0 && val <= state.userRating);
+        btn.classList.toggle("hovered", hoverVal > 0 && val <= activeVal);
+      });
+
+      if (state.userRating > 0) {
+        ratingStatsEl.textContent = `Your Rating: ${state.userRating}.0 / 5 ★`;
+        ratingThanksEl.textContent = "Thank you for rating!";
+      } else {
+        ratingStatsEl.textContent = "Tap a star to rate";
+        ratingThanksEl.textContent = "";
+      }
+    }
+
+    starButtons.forEach(btn => {
+      const val = Number(btn.dataset.star);
+      btn.addEventListener("mouseenter", () => renderRatingUI(val));
+      btn.addEventListener("mouseleave", () => renderRatingUI(0));
+      btn.addEventListener("click", () => {
+        try {
+          localStorage.setItem(RATING_STORAGE_KEY, JSON.stringify({ userRating: val, updatedAt: Date.now() }));
+        } catch (_) {}
+        renderRatingUI(0);
+        const statusEl = document.getElementById("statusText");
+        if (statusEl) {
+          statusEl.textContent = `Thanks for rating NovaStem ${val} / 5 ★!`;
+        }
+      });
+    });
+
+    renderRatingUI(0);
 
     const SEEK_STEP_SEC = 5;
 
