@@ -1013,13 +1013,25 @@
       const ch0 = fullBuf.getChannelData(0);
       const ch1 = fullBuf.numberOfChannels > 1 ? fullBuf.getChannelData(1) : ch0;
 
-      const midBuf = new AudioContext().createBuffer(1, len, sr);
-      const sideBuf = new AudioContext().createBuffer(1, len, sr);
+      const tempCtx = new AudioContext();
+      const midBuf = tempCtx.createBuffer(1, len, sr);
+      const sideBuf = tempCtx.createBuffer(1, len, sr);
+      const guitarMixBuf = tempCtx.createBuffer(2, len, sr);
+      tempCtx.close();
+
       const midData = midBuf.getChannelData(0);
       const sideData = sideBuf.getChannelData(0);
+      const gL = guitarMixBuf.getChannelData(0);
+      const gR = guitarMixBuf.getChannelData(1);
+
       for (let i = 0; i < len; i++) {
-        midData[i] = 0.5 * (ch0[i] + ch1[i]);
-        sideData[i] = 0.5 * (ch0[i] - ch1[i]);
+        const m = 0.5 * (ch0[i] + ch1[i]);
+        const s = 0.5 * (ch0[i] - ch1[i]);
+        midData[i] = m;
+        sideData[i] = s;
+        // Blend stereo side + subtle mid so both panned and center lead guitars respond clearly
+        gL[i] = s * 0.85 + ch0[i] * 0.35;
+        gR[i] = -s * 0.85 + ch1[i] * 0.35;
       }
 
       async function renderFilterChain(inputBuffer, setupFn) {
@@ -1049,27 +1061,42 @@
       });
 
       const drumsBuf = await renderFilterChain(fullBuf, (off, src) => {
-        const hp = off.createBiquadFilter();
-        hp.type = "highpass";
-        hp.frequency.value = 3200;
-        hp.Q.value = 0.85;
+        const mix = off.createGain();
+        mix.gain.value = 1.0;
 
+        // Kick punch band (60Hz - 140Hz)
         const lowKick = off.createBiquadFilter();
         lowKick.type = "bandpass";
-        lowKick.frequency.value = 110;
-        lowKick.Q.value = 1.7;
-
-        const mix = off.createGain();
-        mix.gain.value = 0.65;
-
-        src.connect(hp);
-        hp.connect(mix);
-
+        lowKick.frequency.value = 95;
+        lowKick.Q.value = 1.4;
         const kickGain = off.createGain();
-        kickGain.gain.value = 0.5;
+        kickGain.gain.value = 1.15;
         src.connect(lowKick);
         lowKick.connect(kickGain);
         kickGain.connect(mix);
+
+        // Snare crack band (180Hz - 320Hz)
+        const snareBand = off.createBiquadFilter();
+        snareBand.type = "bandpass";
+        snareBand.frequency.value = 230;
+        snareBand.Q.value = 1.8;
+        const snareGain = off.createGain();
+        snareGain.gain.value = 0.85;
+        src.connect(snareBand);
+        snareBand.connect(snareGain);
+        snareGain.connect(mix);
+
+        // Hi-hat & cymbals (4500Hz+)
+        const hp = off.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 4500;
+        hp.Q.value = 0.9;
+        const hatGain = off.createGain();
+        hatGain.gain.value = 1.25;
+        src.connect(hp);
+        hp.connect(hatGain);
+        hatGain.connect(mix);
+
         return mix;
       });
 
@@ -1113,12 +1140,12 @@
       const keyboardBuf = await renderFilterChain(fullBuf, (off, src) => {
         const bp1 = off.createBiquadFilter();
         bp1.type = "bandpass";
-        bp1.frequency.value = 780;
-        bp1.Q.value = 1.6;
+        bp1.frequency.value = 620;
+        bp1.Q.value = 1.7;
 
         const bp2 = off.createBiquadFilter();
         bp2.type = "peaking";
-        bp2.frequency.value = 1280;
+        bp2.frequency.value = 980;
         bp2.Q.value = 1.8;
         bp2.gain.value = 3.5;
 
@@ -1127,40 +1154,59 @@
         return bp2;
       });
 
-      const leadGuitarBuf = await renderFilterChain(sideBuf, (off, src) => {
+      const leadGuitarBuf = await renderFilterChain(guitarMixBuf, (off, src) => {
         const hp = off.createBiquadFilter();
         hp.type = "highpass";
-        hp.frequency.value = 1650;
-        hp.Q.value = 1.0;
+        hp.frequency.value = 1350;
+        hp.Q.value = 1.1;
 
         const lp = off.createBiquadFilter();
         lp.type = "lowpass";
-        lp.frequency.value = 4600;
-        lp.Q.value = 1.0;
+        lp.frequency.value = 4300;
+        lp.Q.value = 1.1;
+
+        const bite = off.createBiquadFilter();
+        bite.type = "peaking";
+        bite.frequency.value = 2400;
+        bite.Q.value = 1.5;
+        bite.gain.value = 5.0;
 
         const boost = off.createGain();
-        boost.gain.value = 1.45;
+        boost.gain.value = 1.35;
 
         src.connect(hp);
-        hp.connect(lp);
+        hp.connect(bite);
+        bite.connect(lp);
         lp.connect(boost);
         return boost;
       });
 
+      // Keep Instrumental focused on warm low-mid body so Drum & Lead Guitar volumes have clear control
       const instrumentalBuf = await renderFilterChain(fullBuf, (off, src) => {
-        const notch1 = off.createBiquadFilter();
-        notch1.type = "notch";
-        notch1.frequency.value = 1350;
-        notch1.Q.value = 1.1;
+        const hp = off.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 220;
+        hp.Q.value = 0.85;
 
-        const notch2 = off.createBiquadFilter();
-        notch2.type = "notch";
-        notch2.frequency.value = 2150;
-        notch2.Q.value = 1.2;
+        const lp = off.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 1350;
+        lp.Q.value = 0.9;
 
-        src.connect(notch1);
-        notch1.connect(notch2);
-        return notch2;
+        const vocalDip = off.createBiquadFilter();
+        vocalDip.type = "peaking";
+        vocalDip.frequency.value = 850;
+        vocalDip.Q.value = 1.2;
+        vocalDip.gain.value = -4.5;
+
+        const bedGain = off.createGain();
+        bedGain.gain.value = 0.72;
+
+        src.connect(hp);
+        hp.connect(vocalDip);
+        vocalDip.connect(lp);
+        lp.connect(bedGain);
+        return bedGain;
       });
 
       return [vocalsBuf, drumsBuf, bassBuf, leadGuitarBuf, keyboardBuf, instrumentalBuf];
