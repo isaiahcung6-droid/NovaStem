@@ -1027,7 +1027,6 @@
       if (r <= 1.02) {
         return { ratio: 1, threshold: 0, knee: 12, attack: 0.012, release: 0.2, makeup: 1.0 };
       }
-      // StemStudio-inspired musical ratio curve: smooth glue around 4:1–6:1, tighter punch above
       const norm = (r - 1) / 11;
       const threshold = -11 - Math.pow(norm, 0.72) * 19;
       const knee = 14 - norm * 6;
@@ -1343,8 +1342,8 @@
     function applyKeyNaturalnessCurve(ctx, warmthNode, deHarshNode) {
       if (!ctx || !warmthNode || !deHarshNode) return;
       const now = ctx.currentTime;
-      const highCutDb = semitoneShift > 0 ? -Math.min(5.5, semitoneShift * 0.85) : Math.min(2.0, Math.abs(semitoneShift) * 0.25);
-      const lowWarmDb = semitoneShift > 0 ? Math.min(2.5, semitoneShift * 0.35) : 0;
+      const highCutDb = semitoneShift > 0 ? -Math.min(4.5, semitoneShift * 0.75) : 0;
+      const lowWarmDb = semitoneShift > 0 ? Math.min(1.5, semitoneShift * 0.2) : 0;
       warmthNode.gain.setTargetAtTime(lowWarmDb, now, 0.02);
       deHarshNode.gain.setTargetAtTime(highCutDb, now, 0.02);
     }
@@ -1369,12 +1368,12 @@
 
       const warmth = ctx.createBiquadFilter();
       warmth.type = "lowshelf";
-      warmth.frequency.value = 260;
+      warmth.frequency.value = 240;
       warmth.gain.value = 0;
 
       const deHarsh = ctx.createBiquadFilter();
       deHarsh.type = "highshelf";
-      deHarsh.frequency.value = 3400;
+      deHarsh.frequency.value = 3200;
       deHarsh.gain.value = 0;
 
       const dNode = ctx.createDelay(2.0);
@@ -1407,10 +1406,10 @@
       applyMasterCompressorParams(mComp, mMakeup, compRatioVal);
 
       dBus.connect(warmth);
-      warmth.connect(deHarsh);
-      deHarsh.connect(mComp);
+      warmth.connect(mComp);
       mComp.connect(mMakeup);
-      mMakeup.connect(outputNode);
+      mMakeup.connect(deHarsh);
+      deHarsh.connect(outputNode);
 
       applyKeyNaturalnessCurve(ctx, warmth, deHarsh);
 
