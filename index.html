@@ -266,7 +266,7 @@
     }
 
     .url-input {
-      flex: 1 1 240px;
+      flex: 1 1 220px;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 9px;
@@ -604,10 +604,20 @@
 
               <div class="ai-url-row">
                 <input
+                  id="apiBaseInput"
+                  class="url-input"
+                  type="url"
+                  placeholder="Backend URL (e.g. https://your-space.hf.space)"
+                />
+                <button id="saveApiBaseBtn" type="button">Save URL</button>
+              </div>
+
+              <div class="ai-url-row">
+                <input
                   id="ytUrlInput"
                   class="url-input"
                   type="url"
-                  placeholder="Paste YouTube URL (requires API_BASE worker)..."
+                  placeholder="Paste YouTube URL (requires backend worker)..."
                 />
                 <button class="primary" id="ytSeparateBtn" type="button">Separate</button>
               </div>
@@ -738,13 +748,41 @@
   </div>
 
   <script>
-    // Set your Python FastAPI + yt-dlp + Demucs + ffmpeg backend URL here:
-    const API_BASE = "";
+    // Set your default Python FastAPI + yt-dlp + Demucs + ffmpeg backend URL here:
+    const DEFAULT_API_BASE = "";
+    const API_STORAGE_KEY = "novastem_api_base_v1";
+
+    function getApiBase() {
+      try {
+        const saved = (localStorage.getItem(API_STORAGE_KEY) || "").trim();
+        if (saved) return saved.replace(/\/+$/, "");
+      } catch (_) {}
+      return DEFAULT_API_BASE.replace(/\/+$/, "");
+    }
 
     const backendStateLabel = document.getElementById("backendStateLabel");
-    if (backendStateLabel) {
-      backendStateLabel.textContent = API_BASE ? `Backend: ${API_BASE}` : "Backend: Not configured";
+    const apiBaseInput = document.getElementById("apiBaseInput");
+    const saveApiBaseBtn = document.getElementById("saveApiBaseBtn");
+
+    function syncApiBaseUI() {
+      const current = getApiBase();
+      if (apiBaseInput) apiBaseInput.value = current;
+      if (backendStateLabel) {
+        backendStateLabel.textContent = current ? `Backend: ${current}` : "Backend: Not configured";
+      }
     }
+
+    saveApiBaseBtn.addEventListener("click", () => {
+      const val = (apiBaseInput.value || "").trim().replace(/\/+$/, "");
+      try {
+        if (val) localStorage.setItem(API_STORAGE_KEY, val);
+        else localStorage.removeItem(API_STORAGE_KEY);
+      } catch (_) {}
+      syncApiBaseUI();
+      setAiProgress(0, val ? `Saved backend: ${val}` : "Backend cleared");
+    });
+
+    syncApiBaseUI();
 
     function buildRisingStarStudioLogoDataUrl() {
       const c = document.createElement("canvas");
@@ -1207,12 +1245,10 @@
 
       const tempCtx = new AudioContext();
       const midBuf = tempCtx.createBuffer(1, len, sr);
-      const sideBuf = tempCtx.createBuffer(1, len, sr);
       const guitarMixBuf = tempCtx.createBuffer(2, len, sr);
       tempCtx.close();
 
       const midData = midBuf.getChannelData(0);
-      const sideData = sideBuf.getChannelData(0);
       const gL = guitarMixBuf.getChannelData(0);
       const gR = guitarMixBuf.getChannelData(1);
 
@@ -1220,7 +1256,6 @@
         const m = 0.5 * (ch0[i] + ch1[i]);
         const s = 0.5 * (ch0[i] - ch1[i]);
         midData[i] = m;
-        sideData[i] = s;
         gL[i] = s * 0.85 + ch0[i] * 0.35;
         gR[i] = -s * 0.85 + ch1[i] * 0.35;
       }
@@ -2005,8 +2040,9 @@
         setAiProgress(0, "Please paste a YouTube URL first.");
         return;
       }
-      if (!API_BASE) {
-        setAiProgress(0, "API_BASE is empty — deploy FastAPI + yt-dlp + Demucs worker first.");
+      const apiBase = getApiBase();
+      if (!apiBase) {
+        setAiProgress(0, "Backend URL empty — deploy FastAPI + yt-dlp + Demucs worker and save URL above.");
         document.getElementById("statusText").textContent = "Backend URL not configured";
         return;
       }
@@ -2017,7 +2053,7 @@
       setAiProgress(15, "Submitting YouTube job...");
 
       try {
-        const res = await fetch(`${API_BASE}/api/separate`, {
+        const res = await fetch(`${apiBase}/api/separate`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ youtube_url: youtubeUrl })
@@ -2028,7 +2064,7 @@
         let job = null;
         while (true) {
           await new Promise((r) => setTimeout(r, 2000));
-          const statusRes = await fetch(`${API_BASE}/api/jobs/${encodeURIComponent(job_id)}`);
+          const statusRes = await fetch(`${apiBase}/api/jobs/${encodeURIComponent(job_id)}`);
           if (!statusRes.ok) throw new Error(`Status check failed (${statusRes.status})`);
           job = await statusRes.json();
 
