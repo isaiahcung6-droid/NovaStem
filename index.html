@@ -241,79 +241,6 @@
       filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45)) contrast(1.06) saturate(1.08);
     }
 
-    .ai-box {
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      display: grid;
-      gap: 9px;
-    }
-
-    .ai-mode-row {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      font-size: 12px;
-    }
-
-    .ai-url-row {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .url-input {
-      flex: 1 1 220px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 9px 12px;
-      font-size: 13px;
-      outline: none;
-    }
-
-    .url-input:focus {
-      border-color: var(--power-blue);
-    }
-
-    .progress-track {
-      width: 100%;
-      height: 8px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .progress-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--accent), var(--power-blue));
-      transition: width 0.25s ease;
-    }
-
-    .download-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 12px;
-      border-radius: 8px;
-      background: rgba(56, 189, 248, 0.14);
-      border: 1px solid var(--power-blue);
-      color: var(--power-blue);
-      font-size: 12px;
-      font-weight: 600;
-      text-decoration: none;
-    }
-
-    .download-link[aria-disabled="true"] {
-      opacity: 0.45;
-      pointer-events: none;
-    }
-
     .vis-wrap {
       position: relative;
       width: 100%;
@@ -472,6 +399,7 @@
       width: 100%;
     }
 
+    /* 5-Star Rating Footer */
     .rating-footer {
       max-width: 1280px;
       margin: 0 auto 24px;
@@ -588,55 +516,6 @@
               <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
               <span class="muted" id="trackTitleLabel">No track loaded</span>
             </div>
-
-            <div class="ai-box">
-              <div class="ai-mode-row">
-                <div class="row" style="gap:12px;">
-                  <label class="muted" style="cursor:pointer;">
-                    <input type="radio" name="stemMode" value="local" checked /> Local Fast EQ
-                  </label>
-                  <label class="muted" style="cursor:pointer;">
-                    <input type="radio" name="stemMode" value="ai" /> AI Demucs (Backend)
-                  </label>
-                </div>
-                <span class="muted" id="backendStateLabel">Backend: Not configured</span>
-              </div>
-
-              <div class="ai-url-row">
-                <input
-                  id="apiBaseInput"
-                  class="url-input"
-                  type="url"
-                  placeholder="Backend URL (e.g. https://your-space.hf.space)"
-                />
-                <button id="saveApiBaseBtn" type="button">Save URL</button>
-              </div>
-
-              <div class="ai-url-row">
-                <input
-                  id="ytUrlInput"
-                  class="url-input"
-                  type="url"
-                  placeholder="Paste YouTube URL (requires backend worker)..."
-                />
-                <button class="primary" id="ytSeparateBtn" type="button">Separate</button>
-              </div>
-
-              <div class="progress-track">
-                <div class="progress-fill" id="aiProgressFill"></div>
-              </div>
-
-              <div class="row" style="justify-content:space-between;">
-                <span class="muted" id="aiProgressText">Idle — Local EQ active</span>
-                <a
-                  id="downloadInstMp3Btn"
-                  class="download-link"
-                  href="#"
-                  download="instrumental.mp3"
-                  aria-disabled="true"
-                >Download Instrumental MP3</a>
-              </div>
-            </div>
           </div>
         </section>
 
@@ -748,42 +627,6 @@
   </div>
 
   <script>
-    // Set your default Python FastAPI + yt-dlp + Demucs + ffmpeg backend URL here:
-    const DEFAULT_API_BASE = "";
-    const API_STORAGE_KEY = "novastem_api_base_v1";
-
-    function getApiBase() {
-      try {
-        const saved = (localStorage.getItem(API_STORAGE_KEY) || "").trim();
-        if (saved) return saved.replace(/\/+$/, "");
-      } catch (_) {}
-      return DEFAULT_API_BASE.replace(/\/+$/, "");
-    }
-
-    const backendStateLabel = document.getElementById("backendStateLabel");
-    const apiBaseInput = document.getElementById("apiBaseInput");
-    const saveApiBaseBtn = document.getElementById("saveApiBaseBtn");
-
-    function syncApiBaseUI() {
-      const current = getApiBase();
-      if (apiBaseInput) apiBaseInput.value = current;
-      if (backendStateLabel) {
-        backendStateLabel.textContent = current ? `Backend: ${current}` : "Backend: Not configured";
-      }
-    }
-
-    saveApiBaseBtn.addEventListener("click", () => {
-      const val = (apiBaseInput.value || "").trim().replace(/\/+$/, "");
-      try {
-        if (val) localStorage.setItem(API_STORAGE_KEY, val);
-        else localStorage.removeItem(API_STORAGE_KEY);
-      } catch (_) {}
-      syncApiBaseUI();
-      setAiProgress(0, val ? `Saved backend: ${val}` : "Backend cleared");
-    });
-
-    syncApiBaseUI();
-
     function buildRisingStarStudioLogoDataUrl() {
       const c = document.createElement("canvas");
       c.width = 920;
@@ -1153,37 +996,6 @@
       reverbMuted: cfg.reverbMuted
     }));
 
-    function setAiProgress(pct, text) {
-      const fill = document.getElementById("aiProgressFill");
-      const label = document.getElementById("aiProgressText");
-      if (fill) fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
-      if (label && text) label.textContent = text;
-    }
-
-    function setInstrumentalDownloadUrl(url) {
-      const link = document.getElementById("downloadInstMp3Btn");
-      if (!link) return;
-      if (url) {
-        link.href = url;
-        link.setAttribute("aria-disabled", "false");
-      } else {
-        link.href = "#";
-        link.setAttribute("aria-disabled", "true");
-      }
-    }
-
-    function getSelectedStemMode() {
-      const checked = document.querySelector('input[name="stemMode"]:checked');
-      return checked ? checked.value : "local";
-    }
-
-    document.querySelectorAll('input[name="stemMode"]').forEach((radio) => {
-      radio.addEventListener("change", () => {
-        const mode = getSelectedStemMode();
-        setAiProgress(0, mode === "ai" ? "AI Demucs selected — paste YouTube URL or upload" : "Idle — Local EQ active");
-      });
-    });
-
     function isTrackAudible(t) {
       const anySolo = tracks.some((tr) => tr.solo);
       return Boolean(t.buffer) && !t.muted && (!anySolo || t.solo) && t.volume > 0.0001;
@@ -1245,10 +1057,12 @@
 
       const tempCtx = new AudioContext();
       const midBuf = tempCtx.createBuffer(1, len, sr);
+      const sideBuf = tempCtx.createBuffer(1, len, sr);
       const guitarMixBuf = tempCtx.createBuffer(2, len, sr);
       tempCtx.close();
 
       const midData = midBuf.getChannelData(0);
+      const sideData = sideBuf.getChannelData(0);
       const gL = guitarMixBuf.getChannelData(0);
       const gR = guitarMixBuf.getChannelData(1);
 
@@ -1256,6 +1070,7 @@
         const m = 0.5 * (ch0[i] + ch1[i]);
         const s = 0.5 * (ch0[i] - ch1[i]);
         midData[i] = m;
+        sideData[i] = s;
         gL[i] = s * 0.85 + ch0[i] * 0.35;
         gR[i] = -s * 0.85 + ch1[i] * 0.35;
       }
@@ -1990,101 +1805,6 @@
       renderTracksUI();
       await playMix(0);
     }
-
-    async function loadAiStemsIntoMixer(vocalsUrl, instrumentalUrl, titleText) {
-      initAudio();
-      if (audioCtx.state === "suspended") await audioCtx.resume();
-      stopMix();
-
-      const [vocRes, instRes] = await Promise.all([fetch(vocalsUrl), fetch(instrumentalUrl)]);
-      if (!vocRes.ok || !instRes.ok) {
-        throw new Error("Failed to fetch separated stem files from backend.");
-      }
-      const [vocAb, instAb] = await Promise.all([vocRes.arrayBuffer(), instRes.arrayBuffer()]);
-      const [vocBuf, instBuf] = await Promise.all([
-        audioCtx.decodeAudioData(vocAb),
-        audioCtx.decodeAudioData(instAb)
-      ]);
-
-      sourceBuffer = instBuf;
-      tracks.forEach((t, idx) => {
-        if (idx === 0) {
-          t.buffer = vocBuf;
-          t.muted = false;
-        } else if (idx === 5) {
-          t.buffer = instBuf;
-          t.muted = false;
-        } else {
-          t.buffer = null;
-        }
-      });
-
-      setInstrumentalDownloadUrl(instrumentalUrl);
-      const dur = getMaxDuration();
-      const seekSlider = document.getElementById("seekSlider");
-      seekSlider.max = String(dur > 0 ? dur : 100);
-      seekSlider.value = "0";
-      document.getElementById("trackTitleLabel").textContent = titleText || "AI Separated Track";
-      document.getElementById("visHint").style.display = "none";
-      document.getElementById("timeDisplay").textContent = `00:00 / ${fmtTime(dur)}`;
-      syncExportButtonState();
-      refreshAllTracks();
-      renderTracksUI();
-      await playMix(0);
-    }
-
-    document.getElementById("ytSeparateBtn").addEventListener("click", async () => {
-      const urlInput = document.getElementById("ytUrlInput");
-      const youtubeUrl = (urlInput.value || "").trim();
-      if (!youtubeUrl) {
-        setAiProgress(0, "Please paste a YouTube URL first.");
-        return;
-      }
-      const apiBase = getApiBase();
-      if (!apiBase) {
-        setAiProgress(0, "Backend URL empty — deploy FastAPI + yt-dlp + Demucs worker and save URL above.");
-        document.getElementById("statusText").textContent = "Backend URL not configured";
-        return;
-      }
-
-      const btn = document.getElementById("ytSeparateBtn");
-      btn.disabled = true;
-      setInstrumentalDownloadUrl("");
-      setAiProgress(15, "Submitting YouTube job...");
-
-      try {
-        const res = await fetch(`${apiBase}/api/separate`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ youtube_url: youtubeUrl })
-        });
-        if (!res.ok) throw new Error(`Job request failed (${res.status})`);
-        const { job_id } = await res.json();
-
-        let job = null;
-        while (true) {
-          await new Promise((r) => setTimeout(r, 2000));
-          const statusRes = await fetch(`${apiBase}/api/jobs/${encodeURIComponent(job_id)}`);
-          if (!statusRes.ok) throw new Error(`Status check failed (${statusRes.status})`);
-          job = await statusRes.json();
-
-          if (job.status === "extracting") setAiProgress(35, "Extracting audio (yt-dlp)...");
-          else if (job.status === "separating") setAiProgress(70, "Separating stems (Demucs)...");
-          else if (job.status === "encoding") setAiProgress(90, "Encoding 320kbps MP3 (ffmpeg)...");
-          else if (job.status === "done") break;
-          else if (job.status === "error") throw new Error(job.error || "Separation failed");
-        }
-
-        setAiProgress(100, "Done — loading into NovaStem mixer...");
-        await loadAiStemsIntoMixer(job.vocals_url, job.instrumental_url, job.title || "YouTube AI Stem");
-        document.getElementById("statusText").textContent = "AI Stems Ready";
-      } catch (err) {
-        setAiProgress(0, `Error: ${err.message}`);
-        document.getElementById("statusText").textContent = "AI separation failed";
-      } finally {
-        btn.disabled = false;
-      }
-    });
 
     async function handleSelectedFile(file) {
       if (!file) return;
