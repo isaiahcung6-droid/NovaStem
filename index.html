@@ -84,6 +84,13 @@
       color: #ffffff;
     }
 
+    button.toggle-on {
+      background: #0ea5e9;
+      border-color: #38bdf8;
+      color: #08121e;
+      font-weight: 700;
+    }
+
     button.fx-muted {
       background: #ef4444;
       border-color: #ef4444;
@@ -399,7 +406,6 @@
       width: 100%;
     }
 
-    /* 5-Star Rating Footer */
     .rating-footer {
       max-width: 1280px;
       margin: 0 auto 24px;
@@ -489,7 +495,7 @@
         </div>
       </div>
 
-      <span class="muted" id="freeBadgeText">Free Edition</span>
+      <span class="muted" id="freeBadgeText">Final DSP Edition • Drum-Safe Vocal Cut</span>
     </header>
 
     <main>
@@ -512,6 +518,12 @@
 
             <div class="row">
               <button class="primary" id="loadAudioFileBtn">Load Audio File</button>
+              <button id="removeVocalBtn" aria-pressed="false" title="Toggle drum-safe DSP vocal removal">Remove Vocal: OFF</button>
+              <div class="range-item" title="Balance between original stereo and vocal cut">
+                <span>Cut</span>
+                <input id="vocalCutSlider" type="range" min="0" max="1" step="0.05" value="0.7" />
+                <span id="vocalCutVal">70%</span>
+              </div>
               <button id="resetMixBtn">Reset Mix</button>
               <input id="audioFileInput" type="file" accept="audio/*" style="display:none;" />
               <span class="muted" id="trackTitleLabel">No track loaded</span>
@@ -601,7 +613,7 @@
       <section class="card">
         <div class="card-head">
           <h2>Studio Mixer</h2>
-          <span class="muted" id="planSummaryText">6 Stems • Free</span>
+          <span class="muted" id="planSummaryText">6 Stems • Drum-Safe DSP Ready</span>
         </div>
         <div class="mixer-grid" id="tracksContainer"></div>
       </section>
@@ -970,6 +982,9 @@
     let activeSpeedRate = 1;
     let semitoneShift = 0;
     let sourceBuffer = null;
+    let karaokeBuffer = null;
+    let removeVocalEnabled = false;
+    let vocalCutStrength = 0.7;
 
     const tracks = STEM_CONFIG.map((cfg, idx) => ({
       id: idx,
@@ -995,11 +1010,6 @@
       delayMuted: cfg.delayMuted,
       reverbMuted: cfg.reverbMuted
     }));
-
-    function isTrackAudible(t) {
-      const anySolo = tracks.some((tr) => tr.solo);
-      return Boolean(t.buffer) && !t.muted && (!anySolo || t.solo) && t.volume > 0.0001;
-    }
 
     function getVocalDuckingFactor(t) {
       if (t.id === 0) return 1.0;
@@ -1049,6 +1059,109 @@
       }
     }
 
+    async function buildKaraokeBuffer(fullBuf, strength = 0.7) {
+      const sr = fullBuf.sampleRate;
+      const len = fullBuf.length;
+      const ch0 = fullBuf.getChannelData(0);
+      const ch1 = fullBuf.numberOfChannels > 1 ? fullBuf.getChannelData(1) : ch0;
+      const isStereo = fullBuf.numberOfChannels > 1;
+      const k = Math.max(0, Math.min(1, Number(strength) || 0));
+
+      const tempCtx = new AudioContext();
+      const sideBuf = tempCtx.createBuffer(2, len, sr);
+      tempCtx.close();
+
+      const sideL = sideBuf.getChannelData(0);
+      const sideR = sideBuf.getChannelData(1);
+
+      for (let i = 0; i < len; i++) {
+        if (isStereo) {
+          const mid = 0.5 * (ch0[i] + ch1[i]);
+          const diff = 0.5 * (ch0[i] - ch1[i]);
+          // Blend original stereo with side-enhanced signal so center drums/instruments keep body
+          const mixL = ch0[i] * (1 - k * 0.55) + (diff - mid * k * 0.65) * (k * 0.85);
+          const mixR = ch1[i] * (1 - k * 0.55) + (-diff - mid * k * 0.65) * (k * 0.85);
+          sideL[i] = mixL;
+          sideR[i] = mixR;
+        } else {
+          sideL[i] = ch0[i];
+          sideR[i] = ch0[i];
+        }
+      }
+
+      const off = new OfflineAudioContext(2, len, sr);
+
+      const sideSrc = off.createBufferSource();
+      sideSrc.buffer = sideBuf;
+
+      // Gentler vocal-band notch cuts so lead guitar & piano stay natural
+      const notch1 = off.createBiquadFilter();
+      notch1.type = "peaking";
+      notch1.frequency.value = 1500;
+      notch1.Q.value = 1.1;
+      notch1.gain.value = -4.5 * k;
+
+      const notch2 = off.createBiquadFilter();
+      notch2.type = "peaking";
+      notch2.frequency.value = 2700;
+      notch2.Q.value = 1.2;
+      notch2.gain.value = -3.5 * k;
+
+      const sideGain = off.createGain();
+      sideGain.gain.value = 1.0;
+
+      sideSrc.connect(notch1);
+      notch1.connect(notch2);
+      notch2.connect(sideGain);
+      sideGain.connect(off.destination);
+
+      // Restore centered bass/kick (< 180Hz) + snare body (240Hz) + cymbal air (5.5kHz)
+      if (isStereo) {
+        const origLow = off.createBufferSource();
+        origLow.buffer = fullBuf;
+        const lowPass = off.createBiquadFilter();
+        lowPass.type = "lowpass";
+        lowPass.frequency.value = 180;
+        lowPass.Q.value = 0.85;
+        const lowGain = off.createGain();
+        lowGain.gain.value = 0.65 + k * 0.35;
+        origLow.connect(lowPass);
+        lowPass.connect(lowGain);
+        lowGain.connect(off.destination);
+        origLow.start(0);
+
+        const origSnare = off.createBufferSource();
+        origSnare.buffer = fullBuf;
+        const snareBp = off.createBiquadFilter();
+        snareBp.type = "bandpass";
+        snareBp.frequency.value = 240;
+        snareBp.Q.value = 1.6;
+        const snareGain = off.createGain();
+        snareGain.gain.value = 0.25 * k;
+        origSnare.connect(snareBp);
+        snareBp.connect(snareGain);
+        snareGain.connect(off.destination);
+
+        const origAir = off.createBufferSource();
+        origAir.buffer = fullBuf;
+        const airHs = off.createBiquadFilter();
+        airHs.type = "highshelf";
+        airHs.frequency.value = 5500;
+        airHs.gain.value = 2.0 * k;
+        const airGain = off.createGain();
+        airGain.gain.value = 0.22 * k;
+        origAir.connect(airHs);
+        airHs.connect(airGain);
+        airGain.connect(off.destination);
+
+        origSnare.start(0);
+        origAir.start(0);
+      }
+
+      sideSrc.start(0);
+      return await off.startRendering();
+    }
+
     async function extractStemsFromSingleBuffer(fullBuf) {
       const sr = fullBuf.sampleRate;
       const len = fullBuf.length;
@@ -1057,12 +1170,10 @@
 
       const tempCtx = new AudioContext();
       const midBuf = tempCtx.createBuffer(1, len, sr);
-      const sideBuf = tempCtx.createBuffer(1, len, sr);
       const guitarMixBuf = tempCtx.createBuffer(2, len, sr);
       tempCtx.close();
 
       const midData = midBuf.getChannelData(0);
-      const sideData = sideBuf.getChannelData(0);
       const gL = guitarMixBuf.getChannelData(0);
       const gR = guitarMixBuf.getChannelData(1);
 
@@ -1070,7 +1181,6 @@
         const m = 0.5 * (ch0[i] + ch1[i]);
         const s = 0.5 * (ch0[i] - ch1[i]);
         midData[i] = m;
-        sideData[i] = s;
         gL[i] = s * 0.85 + ch0[i] * 0.35;
         gR[i] = -s * 0.85 + ch1[i] * 0.35;
       }
@@ -1090,12 +1200,10 @@
         lp1.type = "lowpass";
         lp1.frequency.value = 185;
         lp1.Q.value = 1.05;
-
         const lp2 = off.createBiquadFilter();
         lp2.type = "lowpass";
         lp2.frequency.value = 185;
         lp2.Q.value = 0.95;
-
         src.connect(lp1);
         lp1.connect(lp2);
         return lp2;
@@ -1219,34 +1327,71 @@
         return boost;
       });
 
-      const instrumentalBuf = await renderFilterChain(fullBuf, (off, src) => {
-        const hp = off.createBiquadFilter();
-        hp.type = "highpass";
-        hp.frequency.value = 220;
-        hp.Q.value = 0.85;
+      const karaokeBuf = await buildKaraokeBuffer(fullBuf, vocalCutStrength);
 
-        const lp = off.createBiquadFilter();
-        lp.type = "lowpass";
-        lp.frequency.value = 1350;
-        lp.Q.value = 0.9;
+      return {
+        stems: [vocalsBuf, drumsBuf, bassBuf, leadGuitarBuf, keyboardBuf, karaokeBuf],
+        karaokeBuf
+      };
+    }
 
-        const vocalDip = off.createBiquadFilter();
-        vocalDip.type = "peaking";
-        vocalDip.frequency.value = 850;
-        vocalDip.Q.value = 1.2;
-        vocalDip.gain.value = -4.5;
+    function getActivePlaybackBuffers() {
+      if (removeVocalEnabled && karaokeBuffer) {
+        return tracks.map((t, idx) => (idx === 5 ? karaokeBuffer : null));
+      }
+      return tracks.map((t) => t.buffer);
+    }
 
-        const bedGain = off.createGain();
-        bedGain.gain.value = 0.72;
+    function updateRemoveVocalButtonUI() {
+      const btn = document.getElementById("removeVocalBtn");
+      if (!btn) return;
+      btn.textContent = removeVocalEnabled ? "Remove Vocal: ON" : "Remove Vocal: OFF";
+      btn.classList.toggle("toggle-on", removeVocalEnabled);
+      btn.setAttribute("aria-pressed", String(removeVocalEnabled));
+    }
 
-        src.connect(hp);
-        hp.connect(vocalDip);
-        vocalDip.connect(lp);
-        lp.connect(bedGain);
-        return bedGain;
-      });
+    async function rebuildKaraokeAndApply(keepPlaying = true) {
+      if (!sourceBuffer) return;
+      const wasPlaying = keepPlaying && isPlaying;
+      const curOffset = getCurrentTrackTime();
+      if (wasPlaying) pauseMix();
 
-      return [vocalsBuf, drumsBuf, bassBuf, leadGuitarBuf, keyboardBuf, instrumentalBuf];
+      document.getElementById("statusText").textContent = "Updating drum-safe karaoke buffer...";
+      karaokeBuffer = await buildKaraokeBuffer(sourceBuffer, vocalCutStrength);
+      tracks[5].buffer = karaokeBuffer;
+
+      refreshAllTracks();
+      renderTracksUI();
+      document.getElementById("statusText").textContent = removeVocalEnabled
+        ? `Drum-Safe Vocal Cut ON (${Math.round(vocalCutStrength * 100)}%)`
+        : "6-Stem Mix Ready";
+
+      if (wasPlaying) {
+        await playMix(curOffset);
+      }
+    }
+
+    async function toggleRemoveVocal() {
+      if (!sourceBuffer) {
+        document.getElementById("statusText").textContent = "Load an audio file first";
+        return;
+      }
+      removeVocalEnabled = !removeVocalEnabled;
+      updateRemoveVocalButtonUI();
+
+      const wasPlaying = isPlaying;
+      const curOffset = getCurrentTrackTime();
+      if (wasPlaying) pauseMix();
+
+      refreshAllTracks();
+      renderTracksUI();
+      document.getElementById("statusText").textContent = removeVocalEnabled
+        ? `Drum-Safe Vocal Cut ON (${Math.round(vocalCutStrength * 100)}%)`
+        : "6-Stem Mix OFF";
+
+      if (wasPlaying) {
+        await playMix(curOffset);
+      }
     }
 
     function createIndependentPitchShifter(ctx, pitchSemitones) {
@@ -1416,7 +1561,8 @@
       return { warmth, deHarsh, dNode, dFb, dWet, conv, rWet, mComp, mMakeup };
     }
 
-    function buildTrackGraph(ctx, t, targetDryBus, targetDelayBus, targetReverbBus) {
+    function buildTrackGraph(ctx, t, targetDryBus, targetDelayBus, targetReverbBus, bufferOverride = null) {
+      const hasBuf = Boolean(bufferOverride !== null ? bufferOverride : t.buffer);
       const lowEq = ctx.createBiquadFilter();
       lowEq.type = "lowshelf";
       lowEq.frequency.value = 180;
@@ -1434,12 +1580,12 @@
       highEq.gain.value = t.high;
 
       const panNode = ctx.createStereoPanner();
-      panNode.pan.value = t.pan;
+      panNode.pan.value = removeVocalEnabled && t.id === 5 ? 0 : t.pan;
 
       const gainNode = ctx.createGain();
-      const audible = isTrackAudible(t);
+      const audible = hasBuf && !t.muted && (!tracks.some((tr) => tr.solo) || t.solo) && t.volume > 0.0001;
       const duckFactor = getVocalDuckingFactor(t);
-      gainNode.gain.value = audible ? Math.max(0, Math.min(1.5, t.volume * duckFactor)) : 0;
+      gainNode.gain.value = audible ? Math.max(0, Math.min(1.5, (removeVocalEnabled && t.id === 5 ? 1.0 : t.volume) * duckFactor)) : 0;
 
       const delaySendNode = ctx.createGain();
       delaySendNode.gain.value = audible && !t.delayMuted ? 1.8 : 0;
@@ -1515,13 +1661,17 @@
 
     function applyTrackParams(t) {
       if (!audioCtx || !t.gainNode) return;
-      const audible = isTrackAudible(t);
+      const activeBufs = getActivePlaybackBuffers();
+      const hasBuf = Boolean(activeBufs[t.id]);
+      const anySolo = tracks.some((tr) => tr.solo);
+      const audible = hasBuf && !t.muted && (!anySolo || t.solo) && t.volume > 0.0001;
       const duckFactor = getVocalDuckingFactor(t);
-      const safeVol = audible ? Math.max(0, Math.min(1.5, t.volume * duckFactor)) : 0;
+      const volMultiplier = removeVocalEnabled && t.id === 5 ? 1.0 : t.volume;
+      const safeVol = audible ? Math.max(0, Math.min(1.5, volMultiplier * duckFactor)) : 0;
       const now = audioCtx.currentTime;
       t.gainNode.gain.cancelScheduledValues(now);
       t.gainNode.gain.setValueAtTime(safeVol, now);
-      t.panNode.pan.setTargetAtTime(t.pan, now, 0.015);
+      t.panNode.pan.setTargetAtTime(removeVocalEnabled && t.id === 5 ? 0 : t.pan, now, 0.015);
       t.lowEq.gain.setTargetAtTime(t.low, now, 0.015);
       t.midEq.gain.setTargetAtTime(t.mid, now, 0.015);
       t.highEq.gain.setTargetAtTime(t.high, now, 0.015);
@@ -1541,6 +1691,7 @@
     }
 
     function getMaxDuration() {
+      if (removeVocalEnabled && karaokeBuffer) return karaokeBuffer.duration;
       return Math.max(0, ...tracks.map((t) => (t.buffer ? t.buffer.duration : 0)));
     }
 
@@ -1591,10 +1742,12 @@
       stopSources();
       refreshAllTracks();
 
-      tracks.forEach((t) => {
-        if (!t.buffer) return;
+      const activeBufs = getActivePlaybackBuffers();
+      tracks.forEach((t, idx) => {
+        const buf = activeBufs[idx];
+        if (!buf) return;
         const src = audioCtx.createBufferSource();
-        src.buffer = t.buffer;
+        src.buffer = buf;
         src.playbackRate.setValueAtTime(speedRate, audioCtx.currentTime);
 
         const shifter = createIndependentPitchShifter(audioCtx, semitoneShift);
@@ -1612,7 +1765,9 @@
       isPlaying = true;
       document.getElementById("visHint").style.display = "none";
       document.getElementById("playBtn").textContent = "Pause";
-      document.getElementById("statusText").textContent = "Auto Playing";
+      document.getElementById("statusText").textContent = removeVocalEnabled
+        ? `Playing (Drum-Safe Cut ${Math.round(vocalCutStrength * 100)}%)`
+        : "Auto Playing";
     }
 
     function pauseMix() {
@@ -1722,8 +1877,13 @@
       }
     }
 
-    function resetMixSettings() {
+    async function resetMixSettings() {
       semitoneShift = 0;
+      removeVocalEnabled = false;
+      vocalCutStrength = 0.7;
+      updateRemoveVocalButtonUI();
+      document.getElementById("vocalCutSlider").value = "0.7";
+      document.getElementById("vocalCutVal").textContent = "70%";
       document.getElementById("keyShiftVal").textContent = formatKeyShift(0);
 
       tracks.forEach((t, idx) => {
@@ -1771,6 +1931,11 @@
         }
       }
 
+      if (sourceBuffer) {
+        karaokeBuffer = await buildKaraokeBuffer(sourceBuffer, vocalCutStrength);
+        tracks[5].buffer = karaokeBuffer;
+      }
+
       refreshAllTracks();
       renderTracksUI();
       if (getMaxDuration() > 0) {
@@ -1783,14 +1948,15 @@
       initAudio();
       if (audioCtx.state === "suspended") await audioCtx.resume();
       stopMix();
-      document.getElementById("statusText").textContent = "Separating stems from file...";
+      document.getElementById("statusText").textContent = "Separating stems & drum-safe karaoke...";
 
       const decoded = await audioCtx.decodeAudioData(arrayBuffer);
       sourceBuffer = decoded;
-      const separatedBuffers = await extractStemsFromSingleBuffer(decoded);
+      const extracted = await extractStemsFromSingleBuffer(decoded);
+      karaokeBuffer = extracted.karaokeBuf;
 
       tracks.forEach((t, idx) => {
-        t.buffer = separatedBuffers[idx] || decoded;
+        t.buffer = extracted.stems[idx] || decoded;
       });
 
       const dur = getMaxDuration();
@@ -1814,6 +1980,18 @@
 
     document.getElementById("loadAudioFileBtn").onclick = () => {
       document.getElementById("audioFileInput").click();
+    };
+    document.getElementById("removeVocalBtn").onclick = toggleRemoveVocal;
+
+    const vocalCutSlider = document.getElementById("vocalCutSlider");
+    let vocalCutDebounce = null;
+    vocalCutSlider.oninput = (e) => {
+      vocalCutStrength = Math.max(0, Math.min(1, parseFloat(e.target.value) || 0));
+      document.getElementById("vocalCutVal").textContent = `${Math.round(vocalCutStrength * 100)}%`;
+      clearTimeout(vocalCutDebounce);
+      vocalCutDebounce = setTimeout(() => {
+        rebuildKaraokeAndApply(true);
+      }, 140);
     };
 
     document.getElementById("audioFileInput").onchange = async (e) => {
@@ -1893,7 +2071,7 @@
       const statusEl = document.getElementById("statusText");
       exportBtn.disabled = true;
       exportBtn.textContent = "Exporting...";
-      statusEl.textContent = "Exporting WAV...";
+      statusEl.textContent = removeVocalEnabled ? "Exporting No-Vocal WAV..." : "Exporting WAV...";
 
       try {
         const sr = 44100;
@@ -1910,14 +2088,16 @@
         attachMasterFx(offline, offDryBus, offDelSendBus, offRevSendBus, offMaster);
         offMaster.connect(offline.destination);
 
-        tracks.forEach((t) => {
-          if (!t.buffer) return;
-          const shiftedBuf = semitoneShift !== 0 ? pitchShiftAudioBuffer(t.buffer, semitoneShift) : t.buffer;
+        const activeBufs = getActivePlaybackBuffers();
+        tracks.forEach((t, idx) => {
+          const buf = activeBufs[idx];
+          if (!buf) return;
+          const shiftedBuf = semitoneShift !== 0 ? pitchShiftAudioBuffer(buf, semitoneShift) : buf;
           const src = offline.createBufferSource();
           src.buffer = shiftedBuf;
           src.playbackRate.value = speedRate;
 
-          const nodes = buildTrackGraph(offline, t, offDryBus, offDelSendBus, offRevSendBus);
+          const nodes = buildTrackGraph(offline, t, offDryBus, offDelSendBus, offRevSendBus, buf);
           src.connect(nodes.entryNode);
           src.start(0);
         });
@@ -1927,10 +2107,10 @@
         const url = URL.createObjectURL(wavBlob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "NovaStem_Mix.wav";
+        a.download = removeVocalEnabled ? "NovaStem_NoVocal.wav" : "NovaStem_Mix.wav";
         a.click();
         URL.revokeObjectURL(url);
-        statusEl.textContent = "Exported NovaStem_Mix.wav";
+        statusEl.textContent = removeVocalEnabled ? "Exported NovaStem_NoVocal.wav" : "Exported NovaStem_Mix.wav";
       } finally {
         exportBtn.textContent = "Export WAV";
         syncExportButtonState();
@@ -1981,6 +2161,10 @@
     }
 
     function getTrackStatusLabel(t) {
+      if (removeVocalEnabled) {
+        if (t.id === 5 && karaokeBuffer) return "Drum-Safe Cut Active";
+        return "Bypassed (Cut Mode)";
+      }
       if (!t.buffer) return "Empty";
       if (t.muted || t.volume <= 0.0001) return "Muted (0)";
       return "Active";
@@ -2270,6 +2454,7 @@
     document.getElementById("compRatioDownBtn").onclick = () => stepSlider("compRatioSlider", -0.1, 1, 12, 1, updateCompRatioValue);
     document.getElementById("compRatioUpBtn").onclick = () => stepSlider("compRatioSlider", 0.1, 1, 12, 1, updateCompRatioValue);
 
+    updateRemoveVocalButtonUI();
     syncExportButtonState();
     renderTracksUI();
     drawLoop();
