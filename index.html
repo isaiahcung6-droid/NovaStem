@@ -1067,10 +1067,7 @@
       const isStereo = fullBuf.numberOfChannels > 1;
       const k = Math.max(0, Math.min(1, Number(strength) || 0));
 
-      const tempCtx = new AudioContext();
-      const sideBuf = tempCtx.createBuffer(2, len, sr);
-      tempCtx.close();
-
+      const sideBuf = new AudioBuffer({ length: len, numberOfChannels: 2, sampleRate: sr });
       const sideL = sideBuf.getChannelData(0);
       const sideR = sideBuf.getChannelData(1);
 
@@ -1078,11 +1075,8 @@
         if (isStereo) {
           const mid = 0.5 * (ch0[i] + ch1[i]);
           const diff = 0.5 * (ch0[i] - ch1[i]);
-          // Blend original stereo with side-enhanced signal so center drums/instruments keep body
-          const mixL = ch0[i] * (1 - k * 0.55) + (diff - mid * k * 0.65) * (k * 0.85);
-          const mixR = ch1[i] * (1 - k * 0.55) + (-diff - mid * k * 0.65) * (k * 0.85);
-          sideL[i] = mixL;
-          sideR[i] = mixR;
+          sideL[i] = ch0[i] * (1 - k * 0.55) + (diff - mid * k * 0.65) * (k * 0.85);
+          sideR[i] = ch1[i] * (1 - k * 0.55) + (-diff - mid * k * 0.65) * (k * 0.85);
         } else {
           sideL[i] = ch0[i];
           sideR[i] = ch0[i];
@@ -1094,7 +1088,6 @@
       const sideSrc = off.createBufferSource();
       sideSrc.buffer = sideBuf;
 
-      // Gentler vocal-band notch cuts so lead guitar & piano stay natural
       const notch1 = off.createBiquadFilter();
       notch1.type = "peaking";
       notch1.frequency.value = 1500;
@@ -1115,7 +1108,6 @@
       notch2.connect(sideGain);
       sideGain.connect(off.destination);
 
-      // Restore centered bass/kick (< 180Hz) + snare body (240Hz) + cymbal air (5.5kHz)
       if (isStereo) {
         const origLow = off.createBufferSource();
         origLow.buffer = fullBuf;
@@ -1168,10 +1160,8 @@
       const ch0 = fullBuf.getChannelData(0);
       const ch1 = fullBuf.numberOfChannels > 1 ? fullBuf.getChannelData(1) : ch0;
 
-      const tempCtx = new AudioContext();
-      const midBuf = tempCtx.createBuffer(1, len, sr);
-      const guitarMixBuf = tempCtx.createBuffer(2, len, sr);
-      tempCtx.close();
+      const midBuf = new AudioBuffer({ length: len, numberOfChannels: 1, sampleRate: sr });
+      const guitarMixBuf = new AudioBuffer({ length: len, numberOfChannels: 2, sampleRate: sr });
 
       const midData = midBuf.getChannelData(0);
       const gL = guitarMixBuf.getChannelData(0);
@@ -2020,9 +2010,7 @@
       const ratio = Math.pow(2, semitones / 12);
       const sr = buf.sampleRate;
       const channels = buf.numberOfChannels;
-      const out = new AudioContext();
-      const rendered = out.createBuffer(channels, buf.length, sr);
-      out.close();
+      const rendered = new AudioBuffer({ length: buf.length, numberOfChannels: channels, sampleRate: sr });
 
       const grainSamples = Math.max(128, Math.floor(sr * 0.085));
       for (let ch = 0; ch < channels; ch++) {
@@ -2064,6 +2052,26 @@
       return rendered;
     }
 
+    function resampleAudioBuffer(buf, targetSr) {
+      if (!buf || buf.sampleRate === targetSr) return buf;
+      const ratio = buf.sampleRate / targetSr;
+      const outLen = Math.max(1, Math.round(buf.length / ratio));
+      const chCount = buf.numberOfChannels;
+      const out = new AudioBuffer({ length: outLen, numberOfChannels: chCount, sampleRate: targetSr });
+      for (let ch = 0; ch < chCount; ch++) {
+        const src = buf.getChannelData(ch);
+        const dst = out.getChannelData(ch);
+        for (let i = 0; i < outLen; i++) {
+          const pos = i * ratio;
+          const i0 = Math.floor(pos);
+          const i1 = Math.min(src.length - 1, i0 + 1);
+          const frac = pos - i0;
+          dst[i] = src[i0] * (1 - frac) + src[i1] * frac;
+        }
+      }
+      return out;
+    }
+
     async function exportMixToWav() {
       const dur = getMaxDuration();
       if (dur <= 0) return;
@@ -2074,9 +2082,10 @@
       statusEl.textContent = removeVocalEnabled ? "Exporting No-Vocal WAV..." : "Exporting WAV...";
 
       try {
-        const sr = 44100;
         const speedRate = getTargetSpeedRate();
-        const tailSec = 2.5;
+        const baseSr = sourceBuffer ? sourceBuffer.sampleRate : 44100;
+        const sr = dur > 180 ? Math.min(baseSr, 24000) : Math.min(baseSr, 44100);
+        const tailSec = 1.0;
         const totalSamples = Math.max(1, Math.ceil(((dur / speedRate) + tailSec) * sr));
         const offline = new OfflineAudioContext(2, totalSamples, sr);
 
@@ -2092,12 +2101,15 @@
         tracks.forEach((t, idx) => {
           const buf = activeBufs[idx];
           if (!buf) return;
-          const shiftedBuf = semitoneShift !== 0 ? pitchShiftAudioBuffer(buf, semitoneShift) : buf;
+          let prepBuf = buf;
+          if (semitoneShift !== 0) prepBuf = pitchShiftAudioBuffer(prepBuf, semitoneShift);
+          if (prepBuf.sampleRate !== sr) prepBuf = resampleAudioBuffer(prepBuf, sr);
+
           const src = offline.createBufferSource();
-          src.buffer = shiftedBuf;
+          src.buffer = prepBuf;
           src.playbackRate.value = speedRate;
 
-          const nodes = buildTrackGraph(offline, t, offDryBus, offDelSendBus, offRevSendBus, buf);
+          const nodes = buildTrackGraph(offline, t, offDryBus, offDelSendBus, offRevSendBus, prepBuf);
           src.connect(nodes.entryNode);
           src.start(0);
         });
@@ -2108,9 +2120,14 @@
         const a = document.createElement("a");
         a.href = url;
         a.download = removeVocalEnabled ? "NovaStem_NoVocal.wav" : "NovaStem_Mix.wav";
+        document.body.appendChild(a);
         a.click();
-        URL.revokeObjectURL(url);
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
         statusEl.textContent = removeVocalEnabled ? "Exported NovaStem_NoVocal.wav" : "Exported NovaStem_Mix.wav";
+      } catch (err) {
+        console.error("Export failed:", err);
+        statusEl.textContent = `Export failed: ${err && err.message ? err.message : "Memory/browser error"}`;
       } finally {
         exportBtn.textContent = "Export WAV";
         syncExportButtonState();
